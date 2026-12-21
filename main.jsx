@@ -166,6 +166,7 @@ function Flag({ team }) {
     </svg>
   );
 }
+import Cricket from "./Cricket.jsx";
 function App() {
   const [balls, set] = state(read("balls") || []),
     [live, status] = state(false),
@@ -185,8 +186,12 @@ function App() {
     stream = useRef();
   prefs.current = { sound, alerts };
   effect(() => {
-    let socket, retry, stale;
+    let socket,
+      retry,
+      stale,
+      disposed = false;
     function connect() {
+      if (disposed) return;
       socket = new WebSocket(
         (location.protocol === "https:" ? "wss://" : "ws://") +
           location.host +
@@ -213,6 +218,7 @@ function App() {
           .catch(() => warn("Chat unavailable"));
       };
       socket.onclose = () => {
+        if (disposed) return;
         status(false);
         clearTimeout(stale);
         retry = setTimeout(connect, 1400);
@@ -256,6 +262,8 @@ function App() {
     }
     start();
     return () => {
+      disposed = true;
+      clearTimeout(stale);
       clearInterval(retry);
       socket?.close();
     };
@@ -318,7 +326,7 @@ function App() {
             Krik<span>buzz</span>
           </strong>
           <span className="badge">
-            <Radio size={15} /> LIVE
+            <Radio size={15} /> DEMO
           </span>
           <div className="grow" />
           <button
@@ -358,6 +366,13 @@ function App() {
         </div>
       </header>
       <main className="wrap">
+        <div className="row switches">
+          <a href="#live">Live scores</a>
+          <a href="#history">Match history</a>
+          <a href="#demo" aria-current="page">
+            Demo
+          </a>
+        </div>
         <div className="row context">
           <span className={live ? "online" : ""}>
             ● {live ? "LIVE" : "RECONNECTING"}
@@ -721,6 +736,22 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+function Router() {
+  const [hash, route] = state(location.hash);
+  effect(() => {
+    const change = () => {
+      route(location.hash);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  return hash === "#demo" ? (
+    <App />
+  ) : (
+    <Cricket key={hash} history={hash === "#history"} />
+  );
+}
+createRoot(document.getElementById("root")).render(<Router />);
 if ("serviceWorker" in navigator && import.meta.env.PROD)
   navigator.serviceWorker.register("/sw.js");

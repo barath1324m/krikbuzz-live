@@ -1,8 +1,14 @@
 # How Krikbuzz Live works
 
+## Real scores and historical results
+
+GET /api/cricket/live and GET /api/cricket/history?date=YYYY-MM-DD return scoreboard summaries from public ESPNcricinfo listings. History defaults to the current Indian date and returns the source's results window. The Java controller validates the date and coalesces requests behind separate live and results locks. The Node adapter receives the validated date and extracts only the scoreboard fields. A bounded server cache shares live results for 30 seconds, today's history for three minutes and past windows for one day. The browser keeps the most recent default windows for offline reads. A failed refresh displays an availability warning. A checked timestamp measures retrieval time, not the age of the original score.
+
+These summaries are separate from the simulator. They cannot support ball-level replay, prediction settlement or AI stats. Those features remain on the demo feed below.
+
 ## One ordered writer
 
-The demo is the only match. Every 2.4 seconds the Spring scheduler calls the same synchronized delivery method as an authorized admin. It copies the last committed snapshot, applies one outcome and commits the new ball and any prediction awards together. The snapshot includes batter arrays, the legal count and the chase target. A restart loads the greatest sequence. No sequence resets when a game loops.
+Every 2.4 seconds the Spring scheduler calls the same synchronized delivery method as an authorized admin for the demo. It copies the last committed snapshot, applies one outcome and commits the new ball and any prediction awards together. The snapshot includes batter arrays, the legal count and the chase target. A restart loads the greatest sequence. No sequence resets when a game loops.
 
 Innings are numbered continuously from 1. Odd innings are India batting first, even innings are Australia chasing. Overs are 1-based. A wide adds a run without advancing the legal count or changing strike. The simulator uses dots, singles, twos, boundaries, wickets and wides. Ten wickets, 120 legal balls or reaching the target ends an innings. This is a simplified T20 simulation.
 

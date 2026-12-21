@@ -1,6 +1,8 @@
 # Krikbuzz Live
 
-A simulated India vs Australia T20 match centre. React 19 and Vite serve the mobile UI. Spring Boot runs the API, WebSocket hub and simulator. MySQL stores the match and accounts.
+The home screen shows real cricket scores. Open **Match history** to search a rolling results window by team, series, format or venue. Change **Through** to browse an earlier period. Select **Full scorecard** for the original scorecard. **Demo match** opens the separate simulated India vs Australia T20 with predictions, commentary, chat and Q&A.
+
+Real scores come from ESPNcricinfo public listings via a server-side Node 24 adapter. Keep node on the server PATH, including when running the JAR. The Dockerfile includes it. Live updates poll every 31 seconds, and the source may have additional delay. This unofficial integration depends on its page structure and availability. Verify data redistribution permissions or replace the adapter with a licensed feed before public deployment.
 
 ## Run with Docker Compose
 
@@ -36,6 +38,7 @@ Without a key the app uses factual templates, keyword intent matching and a basi
 - `mvn test` checks scoring, over transitions, strike changes and innings rollover.
 - With the server running set `$env:BASE='http://localhost:8181'` and run `npm test`. This creates a fan and posts predictions and chat. Use a test database. The socket test expects clocks in sync and no other simulator triggers.
 - `npx playwright test ui.spec.mjs` uses installed Edge and the same BASE to check layouts, Q&A and offline reload.
+- `npx playwright test scores.spec.mjs` checks live listings and historical search against the 2024 T20 World Cup final. Requires internet access.
 - Try disabling networking during play, then reconnecting. Inspect the since cursor in the WebSocket URL. Wicket alerts require notification permission and an open connected page. Voice questions need browser speech recognition.
 
 ## Deploy
