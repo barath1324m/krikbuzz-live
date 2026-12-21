@@ -130,9 +130,14 @@ export default function Cricket({ history, view }) {
     async function update() {
       loading(true);
       try {
-        const r = await fetch("/api/cricket/" + key, {
-          signal: controller.signal,
-        });
+        const options = { signal: controller.signal };
+        let r;
+        if (!history)
+          r = await fetch(
+            (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
+            options,
+          ).catch(() => null);
+        if (!r?.ok) r = await fetch("/api/cricket/" + key, options);
         if (!r.ok) throw Error();
         const payload = await r.json();
         if (controller.signal.aborted) return;
@@ -252,10 +257,13 @@ export default function Cricket({ history, view }) {
           </button>
         </div>
         <p role="status">
-          ESPNcricinfo{" "}
+          {data?.source || "ESPNcricinfo"}{" "}
           {data &&
             " · Checked " + new Date(data.checked).toLocaleString("en-IN")}
-          {!history && " · Refreshes every 31s"}
+          {!history &&
+            (data?.source
+              ? " · Delayed feed · 15-minute cache"
+              : " · Refreshes every 31s")}
         </p>
         {failed && (
           <p role="alert">
@@ -366,19 +374,48 @@ export default function Cricket({ history, view }) {
           Scores may be delayed. Saved matches show the last known score when
           offline.
         </p>
-        {selected && (
-          <Scorecard
-            match={matches.find((m) => m.id === selected.id) || selected}
-            onFinish={confirm}
-            history={history}
+        {selected?.source === "CricketData" ? (
+          <Summary
+            match={byId.get(selected.id) || selected}
             close={() => open(null)}
           />
+        ) : (
+          selected && (
+            <Scorecard
+              match={matches.find((m) => m.id === selected.id) || selected}
+              onFinish={confirm}
+              history={history}
+              close={() => open(null)}
+            />
+          )
         )}
       </main>
     </>
   );
 }
 import "./fixtures.css";
+function Summary({ match: m, close }) {
+  const ref = React.useRef();
+  useEffect(() => {
+    ref.current.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} onClose={close} aria-label="Match summary">
+      <button onClick={close}>Close</button>
+      <h2>{m.series}</h2>
+      <p>
+        {m.venue} · {m.date}
+      </p>
+      {m.teams.map((t) => (
+        <h3 key={t.name}>
+          {t.name} {t.score || "Yet to bat"}
+        </h3>
+      ))}
+      <p>{m.status}</p>
+      <small>CricketData · Delayed scores</small>
+    </dialog>
+  );
+}
 function Squads({ card }) {
   return card.squads.length ? (
     <div className="squads">

@@ -357,6 +357,7 @@ function Recap({ match: m }) {
     [elapsed, time] = useState(0);
   useEffect(() => {
     const c = new AbortController();
+    if (!m.card) return;
     fetch("/api/cricket/card/" + m.card, { signal: c.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then(set)

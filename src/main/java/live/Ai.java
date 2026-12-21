@@ -10,18 +10,40 @@ class Ai {
 
   static final HttpClient http = HttpClient.newHttpClient();
   static final ObjectMapper json = new ObjectMapper();
-  static final String key = System.getenv("LLM_KEY");
+  static final boolean groq = !System.getenv()
+    .getOrDefault("GROQ_API_KEY", "")
+    .isBlank();
+  static final String key = System.getenv(groq ? "GROQ_API_KEY" : "LLM_KEY");
+  static final Map<String, String> decisions =
+    new java.util.concurrent.ConcurrentHashMap<>();
+  static final java.util.concurrent.atomic.AtomicLong retry =
+    new java.util.concurrent.atomic.AtomicLong();
+
+  static String choose(String id, String prompt, String input) {
+    if (!groq) return classify(prompt, input);
+    var saved = decisions.get(id);
+    if (saved != null) return saved;
+    long now = System.currentTimeMillis(),
+      next = retry.get();
+    if (now < next || !retry.compareAndSet(next, now + 12000)) return "";
+    String result = classify(prompt, input);
+    if (!result.isBlank()) decisions.put(id, result);
+    return result;
+  }
 
   static String classify(String instruction, String input) {
     if (key == null || key.isBlank()) return "";
     try {
       var body = Map.of(
         "model",
-        System.getenv().getOrDefault("LLM_MODEL", "gpt-4o-mini"),
+        System.getenv().getOrDefault(
+          "LLM_MODEL",
+          groq ? "openai/gpt-oss-20b" : "gpt-4o-mini"
+        ),
         "temperature",
         0,
         "max_tokens",
-        40,
+        groq ? 512 : 40,
         "messages",
         List.of(
           Map.of(
@@ -36,10 +58,12 @@ class Ai {
       );
       var request = HttpRequest.newBuilder(
         URI.create(
-          System.getenv().getOrDefault(
-            "LLM_URL",
-            "https://api.openai.com/v1/chat/completions"
-          )
+          groq
+            ? "https://api.groq.com/openai/v1/chat/completions"
+            : System.getenv().getOrDefault(
+                "LLM_URL",
+                "https://api.openai.com/v1/chat/completions"
+              )
         )
       )
         .timeout(
@@ -89,9 +113,10 @@ class Ai {
               "No run from that delivery.",
             };
           };
-    String result = classify(
+    String result = choose(
+      options[0],
       "You are a live cricket editor. Select the punchiest accurate commentary. Reply with just A or B.",
-      m.commentary + " A: " + options[0] + " B: " + options[1]
+      options[0] + " A: " + options[0] + " B: " + options[1]
     );
     if (!Set.of("A", "B").contains(result)) return null;
     return (
@@ -128,7 +153,8 @@ class Ai {
   }
 
   static List<String> summary(Match m) {
-    String order = classify(
+    String order = choose(
+      "summary-" + (m.innings % 2),
       "Edit this innings recap. Order the three facts by importance. Return only three distinct indices from 012 in preferred sequence.",
       m.highlights.toString()
     );
@@ -174,7 +200,8 @@ class Ai {
       default -> "";
     };
     if (expected.isEmpty()) return unknown;
-    String intent = classify(
+    String intent = choose(
+      "intent-" + expected,
       "Identify the current innings question. TOP for leading batter, SCORE for score, RATE for run rate, WICKETS for wickets lost, TARGET for target, LAST for last ball. Otherwise UNKNOWN.",
       q
     );

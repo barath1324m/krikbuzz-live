@@ -24,6 +24,27 @@ export default function Demo({ embedded = false }) {
     [listening, listen] = useState(false);
   const m = balls.at(-1),
     speech = useRef();
+  const [cloud, enableCloud] = useState(false),
+    [recording, record] = useState(false);
+  const pushConfig = useRef(),
+    recorder = useRef();
+  useEffect(() => {
+    call("/api/voice")
+      .then((x) => enableCloud(x.enabled))
+      .catch(() => {});
+    if (navigator.serviceWorker && window.PushManager)
+      Promise.all([navigator.serviceWorker.ready, call(room + "push")])
+        .then(([reg, key]) => {
+          pushConfig.current = { reg, key: key.publicKey };
+        })
+        .catch(() => {});
+    return () => {
+      if (recorder.current) {
+        recorder.current.onstop = null;
+        recorder.current.stream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
   useEffect(() => {
     let stopped = false,
       ws,
@@ -187,25 +208,85 @@ export default function Demo({ embedded = false }) {
       listen(true);
     });
   }
+  async function whisper() {
+    if (recording) {
+      recorder.current?.stop();
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    try {
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "audio/mp4";
+      const rec = (recorder.current = new MediaRecorder(stream, { mimeType }));
+      const chunks = [];
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        record(false);
+        recorder.current = null;
+        run(async () => {
+          const form = new FormData();
+          form.append(
+            "audio",
+            new Blob(chunks, { type: mimeType }),
+            "voice." + mimeType.split("/")[1],
+          );
+          const res = await fetch(
+            (import.meta.env.VITE_API_ORIGIN || "") + "/api/voice",
+            {
+              method: "POST",
+              body: form,
+              headers: { Authorization: "Bearer " + token },
+            },
+          );
+          if (!res.ok)
+            throw Error(
+              "Could not transcribe. Please try again or type the question.",
+            );
+          const data = await res.json();
+          respond(data.question + " — " + data.answer);
+        });
+      };
+      rec.start();
+      record(true);
+      setTimeout(() => {
+        if (rec.state === "recording") rec.stop();
+      }, 6000);
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw e;
+    }
+  }
   async function alerts() {
     if (!navigator.serviceWorker || !window.PushManager)
       throw Error("Push requires a supported browser on HTTPS.");
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (sub) {
-      await sub.unsubscribe();
+    if (!pushConfig.current)
+      throw Error("Notification settings are loading. Try again shortly.");
+    const { reg, key: publicKey } = pushConfig.current;
+    if (push) {
+      await (await reg.pushManager.getSubscription())?.unsubscribe();
       setPush(false);
       return;
     }
-    const { publicKey } = await call(room + "push");
     if (!publicKey)
       throw Error("The server needs Web Push keys to send alerts.");
-    if ((await Notification.requestPermission()) !== "granted")
-      throw Error("Allow notifications in your browser settings.");
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: publicKey,
-    });
+    if (Notification.permission === "denied")
+      throw Error("Allow notifications for this site in browser settings.");
+    let sub;
+    try {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: Uint8Array.from(
+          atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")),
+          (c) => c.charCodeAt(0),
+        ),
+      });
+    } catch {
+      throw Error(
+        "Push registration failed. Allow notifications and use a regular browser window. On iPhone, open from the Home Screen.",
+      );
+    }
     try {
       await call(room + "push", sub.toJSON(), token);
       setPush(true);
@@ -269,6 +350,18 @@ export default function Demo({ embedded = false }) {
                   </button>
                 )}
               </form>
+              {cloud && window.MediaRecorder && (
+                <>
+                  <button disabled={!token} onClick={() => run(whisper)}>
+                    {recording ? "Stop recording" : "Ask with Whisper"}
+                  </button>
+                  <small>
+                    {token
+                      ? "Records up to 6 seconds and sends audio to Groq for transcription."
+                      : "Sign in for Groq voice transcription."}
+                  </small>
+                </>
+              )}
               <p role="status">{answer}</p>
             </section>
             <section>
