@@ -84,6 +84,13 @@ a {
 .meta span {
   color: var(--lime);
 }
+.meta .ended {
+  color: #9bc5ff;
+  font-weight: 700;
+}
+.meta .uncovered {
+  color: var(--muted);
+}
 .fixture h3 {
   font-size: 17px;
   margin-bottom: 4px;

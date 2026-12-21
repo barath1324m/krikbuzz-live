@@ -22,7 +22,7 @@ test("real feed, results, date and team filter", async ({ page }) => {
     await page.screenshot({ path: "target/live" + width + ".png" });
   }
   const dialog = page.getByRole("dialog");
-  if (await page.locator(".fixture").count()) {
+  if (await page.getByText("Match details", { exact: true }).count()) {
     const before = page.url();
     await page.getByText("Match details", { exact: true }).first().click();
     await expect(dialog).toContainText("Checked", { timeout: 30000 });

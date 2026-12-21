@@ -26,7 +26,22 @@ function Card({ match: m, history, open }) {
     <section className="fixture panel">
       <div className="row meta">
         <b>{m.format}</b>
-        <span>{history ? dateLabel(m.date) : "● LIVE"}</span>
+        <span
+          className={
+            m.finished
+              ? "ended"
+              : m.coverage === "unavailable"
+                ? "uncovered"
+                : ""
+          }
+        >
+          {m.finished
+            ? "MATCH OVER"
+            : m.coverage === "unavailable"
+              ? "NO LIVE COVERAGE"
+              : "● LIVE"}
+        </span>
+        {history && dateLabel(m.date)}
         <div className="grow" />
         {m.title}
       </div>
@@ -43,9 +58,13 @@ function Card({ match: m, history, open }) {
           </div>
         </div>
       ))}
-      <p>{m.status || "Score pending"}</p>
+      <p>
+        {m.finished && /^match over$/i.test(m.status)
+          ? "Final score"
+          : m.status || "Score pending"}
+      </p>
       <button className="openCard" onClick={() => open(m)}>
-        {history ? "Full scorecard" : "Match details"}{" "}
+        {m.finished ? "Full scorecard" : "Match details"}{" "}
         <ChevronRight size={15} />
       </button>
     </section>
@@ -54,6 +73,31 @@ function Card({ match: m, history, open }) {
 
 export default function Cricket({ history }) {
   const [selected, open] = useState(null);
+  const [results, setResults] = useState([]);
+  const [confirmed, confirm] = useState({});
+  useEffect(() => {
+    if (history) return;
+    const controller = new AbortController();
+    async function recent() {
+      try {
+        const r = await fetch("/api/cricket/history", {
+          signal: controller.signal,
+        });
+        if (r.ok)
+          setResults(
+            (await r.json()).matches.filter((m) => m.date === today()),
+          );
+      } catch {
+        /* Live listings remain usable independently. */
+      }
+    }
+    recent();
+    const interval = setInterval(recent, 180000);
+    return () => {
+      clearInterval(interval);
+      controller.abort();
+    };
+  }, [history]);
   const [day, date] = useState(""),
     [query, search] = useState(""),
     [format, filter] = useState(""),
@@ -66,7 +110,7 @@ export default function Cricket({ history }) {
     const controller = new AbortController();
     let timer;
     const cached = JSON.parse(
-      localStorage.getItem("cricket2:" + key) || "null",
+      localStorage.getItem("cricket3:" + key) || "null",
     );
     set(cached);
     error(false);
@@ -83,7 +127,7 @@ export default function Cricket({ history }) {
         error(false);
         if (!day)
           try {
-            localStorage.setItem("cricket2:" + key, JSON.stringify(payload));
+            localStorage.setItem("cricket3:" + key, JSON.stringify(payload));
           } catch {}
       } catch {
         if (!controller.signal.aborted) error(true);
@@ -100,9 +144,20 @@ export default function Cricket({ history }) {
       clearTimeout(timer);
     };
   }, [key, retry]);
-  const matches = (data?.matches || [])
+  const byId = new Map((data?.matches || []).map((m) => [m.id, m]));
+  for (const m of results) if (m.date === today()) byId.set(m.id, m);
+  const matches = [...byId.values()]
+    .map((m) =>
+      confirmed[m.id] && !m.finished
+        ? { ...m, finished: true, status: confirmed[m.id] }
+        : m,
+    )
     .filter((m) => !history || (m.date && m.date <= (day || today())))
-    .sort((a, b) => (history ? b.date.localeCompare(a.date) : 0));
+    .sort((a, b) =>
+      history
+        ? b.date.localeCompare(a.date)
+        : Number(a.finished) - Number(b.finished),
+    );
   const rows = matches.filter(
     (m) =>
       (!format || m.format === format) &&
@@ -138,7 +193,7 @@ export default function Cricket({ history }) {
           </a>
         </div>
         <div className="row">
-          <h1>{history ? "Match results" : "Live cricket"}</h1>
+          <h1>{history ? "Match results" : "Today’s cricket"}</h1>
           <div className="grow" />
           <button
             disabled={busy}
@@ -252,6 +307,7 @@ export default function Cricket({ history }) {
         {selected && (
           <Scorecard
             match={matches.find((m) => m.id === selected.id) || selected}
+            onFinish={confirm}
             history={history}
             close={() => open(null)}
           />
@@ -287,7 +343,7 @@ function Stats({ labels, rows, bat = false }) {
   );
 }
 
-function Scorecard({ match: m, history, close }) {
+function Scorecard({ match: m, history, close, onFinish }) {
   const dialog = React.useRef(null);
   const [card, set] = useState(null),
     [failed, error] = useState(false),
@@ -311,8 +367,14 @@ function Scorecard({ match: m, history, close }) {
         const result = await response.json();
         if (controller.signal.aborted) return;
         set(result);
+        if (result.finished && !m.finished)
+          onFinish((old) => ({
+            ...old,
+            [m.id]: result.status || "Match over",
+          }));
         error(false);
-        if (!result.finished && !history) timer = setTimeout(update, 31000);
+        if (!result.finished && !history && !m.finished)
+          timer = setTimeout(update, 31000);
       } catch {
         if (!controller.signal.aborted) {
           error(true);
@@ -327,7 +389,7 @@ function Scorecard({ match: m, history, close }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [m.card, retry, history]);
+  }, [m.card, m.finished, retry, history]);
   const innings = card?.innings || [];
   const active = index ?? (history ? 0 : innings.length - 1);
   const i = innings[active];
@@ -374,7 +436,15 @@ function Scorecard({ match: m, history, close }) {
             </div>
           ))}
         </div>
-        <h3>{card?.status || m.status}</h3>
+        <h3>
+          {m.finished || card?.finished
+            ? "Match over"
+            : card?.status || m.status}
+        </h3>
+        {(m.finished || card?.finished) &&
+          !/^match over$/i.test(m.finished ? m.status : card.status) && (
+            <p>{m.finished ? m.status : card.status}</p>
+          )}
         <p>
           {card?.toss && "Toss won by " + card.toss}
           {card?.player && " · Player of the match: " + card.player}
@@ -382,7 +452,9 @@ function Scorecard({ match: m, history, close }) {
         {card && (
           <small>
             Checked {new Date(card.checked).toLocaleTimeString("en-IN")}
-            {!history && !card.finished ? " · Updates every 31s" : ""}
+            {!history && !m.finished && !card.finished
+              ? " · Updates every 31s"
+              : ""}
           </small>
         )}
         {failed && (

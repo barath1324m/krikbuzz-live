@@ -1,4 +1,28 @@
 // Server-side adapter for public match listings. Only export scoreboard fields.
+function matchStatus(m) {
+  const labels = [m.statusText, m.statusEng, m.status].filter(Boolean);
+  const finished =
+    m.state === "POST" ||
+    m.isCancelled ||
+    !!m.winnerTeamId ||
+    labels.some((text) =>
+      /\b(match (?:over|ended|finished|drawn|abandoned|cancelled)|won by|won the match|no result)\b|^result$/i.test(
+        text.trim(),
+      ),
+    );
+  const uncovered = labels.some((text) => /not covered live/i.test(text));
+  return {
+    finished,
+    coverage: uncovered ? "unavailable" : "live",
+    status:
+      labels.find((text) => !/^live$|not covered live/i.test(text)) ||
+      (finished
+        ? "Match over"
+        : uncovered
+          ? "Live updates unavailable"
+          : "Live"),
+  };
+}
 async function load(date) {
   const base = "https://www.espncricinfo.com";
   const card = date?.startsWith("/series/");
@@ -74,9 +98,8 @@ async function load(date) {
     process.stdout.write(
       JSON.stringify({
         innings,
-        finished: m.state === "POST",
+        ...matchStatus(m),
         checked: Date.now(),
-        status: m.statusText || m.statusEng,
         player: name(
           c.matchPlayerAwards?.find((a) => a.type === "PLAYER_OF_MATCH")
             ?.player,
@@ -88,7 +111,11 @@ async function load(date) {
   }
   const matches = (data.content || data.data.content).matches;
   const rows = matches
-    .filter((m) => m.state === (date ? "POST" : "LIVE") && m.teams.length === 2)
+    .filter(
+      (m) =>
+        (date ? m.state === "POST" : ["LIVE", "POST"].includes(m.state)) &&
+        m.teams.length === 2,
+    )
     .map((m) => ({
       id: m.objectId,
       title: m.title,
@@ -96,7 +123,7 @@ async function load(date) {
       format: m.format,
       date: (date ? m.endDate : m.startDate)?.slice(0, 10),
       venue: m.ground?.name,
-      status: m.statusText || m.statusEng || m.status,
+      ...matchStatus(m),
       updated: m.generatedAt,
       teams: m.teams.map((t) => ({
         name: t.team.longName || t.team.name,
@@ -116,7 +143,9 @@ async function load(date) {
     }));
   process.stdout.write(JSON.stringify({ matches: rows, checked: Date.now() }));
 }
-load(process.argv[2]).catch((e) => {
-  console.error(e.message);
-  process.exitCode = 1;
-});
+module.exports = { matchStatus };
+if (process.argv[1] === "-" || require.main === module)
+  load(process.argv[2]).catch((e) => {
+    console.error(e.message);
+    process.exitCode = 1;
+  });
