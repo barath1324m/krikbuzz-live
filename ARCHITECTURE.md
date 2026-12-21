@@ -2,6 +2,8 @@
 
 ## Real scores and historical results
 
+The browser requests GET /api/cricket/card/{series}/{match} from the same origin. Both path components must be slug and ID pairs. The adapter fixes the upstream hostname and maps innings to typed score fields and table rows. The React dialog displays the data in place. Four locks bound simultaneous scorecard fetches. Finished scorecards are cached for a day and active ones for 30 seconds.
+
 GET /api/cricket/live and GET /api/cricket/history?date=YYYY-MM-DD return scoreboard summaries from public ESPNcricinfo listings. History defaults to the current Indian date and returns the source's results window. The Java controller validates the date and coalesces requests behind separate live and results locks. The Node adapter receives the validated date and extracts only the scoreboard fields. A bounded server cache shares live results for 30 seconds, today's history for three minutes and past windows for one day. The browser keeps the most recent default windows for offline reads. A failed refresh displays an availability warning. A checked timestamp measures retrieval time, not the age of the original score.
 
 These summaries are separate from the simulator. They cannot support ball-level replay, prediction settlement or AI stats. Those features remain on the demo feed below.

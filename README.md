@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-The home screen shows real cricket scores. Open **Match history** to search a rolling results window by team, series, format or venue. Change **Through** to browse an earlier period. Select **Full scorecard** for the original scorecard. **Demo match** opens the separate simulated India vs Australia T20 with predictions, commentary, chat and Q&A.
+The home screen shows real cricket scores. Open **Match history** to search a rolling results window by team, series, format or venue. Change **Through** to browse an earlier period. Select **Match details** or **Full scorecard** to view innings, batting, bowling, wickets, partnerships and over totals inside Krikbuzz. Close the panel to return to the filtered list. Coverage varies by fixture. **Demo match** opens the separate simulated India vs Australia T20 with predictions, commentary, chat and Q&A.
 
 Real scores come from ESPNcricinfo public listings via a server-side Node 24 adapter. Keep node on the server PATH, including when running the JAR. The Dockerfile includes it. Live updates poll every 31 seconds, and the source may have additional delay. This unofficial integration depends on its page structure and availability. Verify data redistribution permissions or replace the adapter with a licensed feed before public deployment.
 

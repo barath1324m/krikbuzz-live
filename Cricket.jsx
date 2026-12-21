@@ -3,7 +3,8 @@ import {
   Radio,
   CalendarDays,
   Search,
-  ArrowUpRight,
+  ChevronRight,
+  X,
   RefreshCw,
   History,
   FlaskConical,
@@ -20,7 +21,7 @@ const dateLabel = (d) =>
     year: "numeric",
     timeZone: "Asia/Kolkata",
   });
-function Card({ match: m, history }) {
+function Card({ match: m, history, open }) {
   return (
     <section className="fixture panel">
       <div className="row meta">
@@ -43,15 +44,16 @@ function Card({ match: m, history }) {
         </div>
       ))}
       <p>{m.status || "Score pending"}</p>
-      <a href={m.link} target="_blank" rel="noopener noreferrer">
+      <button className="openCard" onClick={() => open(m)}>
         {history ? "Full scorecard" : "Match details"}{" "}
-        <ArrowUpRight size={15} />
-      </a>
+        <ChevronRight size={15} />
+      </button>
     </section>
   );
 }
 
 export default function Cricket({ history }) {
+  const [selected, open] = useState(null);
   const [day, date] = useState(""),
     [query, search] = useState(""),
     [format, filter] = useState(""),
@@ -63,7 +65,9 @@ export default function Cricket({ history }) {
   useEffect(() => {
     const controller = new AbortController();
     let timer;
-    const cached = JSON.parse(localStorage.getItem("cricket:" + key) || "null");
+    const cached = JSON.parse(
+      localStorage.getItem("cricket2:" + key) || "null",
+    );
     set(cached);
     error(false);
     async function update() {
@@ -79,7 +83,7 @@ export default function Cricket({ history }) {
         error(false);
         if (!day)
           try {
-            localStorage.setItem("cricket:" + key, JSON.stringify(payload));
+            localStorage.setItem("cricket2:" + key, JSON.stringify(payload));
           } catch {}
       } catch {
         if (!controller.signal.aborted) error(true);
@@ -155,7 +159,7 @@ export default function Cricket({ history }) {
           <p role="alert">
             {data
               ? "Showing saved scores. Updates unavailable."
-              : "Scores unavailable. Please retry or visit ESPNcricinfo."}
+              : "Scores unavailable. Please refresh in a moment."}
           </p>
         )}
         <div className="filters row">
@@ -227,7 +231,7 @@ export default function Cricket({ history }) {
         )}
         <div className="fixtures">
           {rows.map((m) => (
-            <Card key={m.id} match={m} history={history} />
+            <Card key={m.id} match={m} history={history} open={open} />
           ))}
         </div>
         {history && matches.length > 0 && (
@@ -244,19 +248,238 @@ export default function Cricket({ history }) {
             Earlier results
           </button>
         )}
-        <p>
-          Scores may be delayed.{" "}
-          <a
-            href={
-              "https://www.espncricinfo.com/" +
-              (history ? "live-cricket-match-results" : "live-cricket-score")
-            }
-          >
-            View source ↗
-          </a>
-        </p>
+        <p>Scores may be delayed.</p>
+        {selected && (
+          <Scorecard
+            match={matches.find((m) => m.id === selected.id) || selected}
+            history={history}
+            close={() => open(null)}
+          />
+        )}
       </main>
     </>
   );
 }
 import "./fixtures.css";
+function Stats({ labels, rows, bat = false }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          {labels.map((label) => (
+            <th key={label}>{label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, n) => (
+          <tr key={n}>
+            {labels.map((label, k) => (
+              <td key={label}>
+                {row[k] ?? "–"}
+                {bat && k === 0 && <small>{row[6]}</small>}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Scorecard({ match: m, history, close }) {
+  const dialog = React.useRef(null);
+  const [card, set] = useState(null),
+    [failed, error] = useState(false),
+    [loading, busy] = useState(true),
+    [retry, refresh] = useState(0);
+  const [index, select] = useState(null),
+    [tab, show] = useState("Scorecard");
+  useEffect(() => {
+    dialog.current.showModal();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    async function update() {
+      busy(true);
+      try {
+        const response = await fetch("/api/cricket/card/" + m.card, {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw Error();
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        set(result);
+        error(false);
+        if (!result.finished && !history) timer = setTimeout(update, 31000);
+      } catch {
+        if (!controller.signal.aborted) {
+          error(true);
+          timer = setTimeout(update, 31000);
+        }
+      } finally {
+        if (!controller.signal.aborted) busy(false);
+      }
+    }
+    update();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [m.card, retry, history]);
+  const innings = card?.innings || [];
+  const active = index ?? (history ? 0 : innings.length - 1);
+  const i = innings[active];
+  const dnb = i?.bat.filter((b) => b[6] === "DNB").map((b) => b[0]);
+  return (
+    <dialog
+      className="scoreSheet"
+      ref={dialog}
+      onClose={close}
+      aria-labelledby="matchTitle"
+    >
+      <div className="sheetHead row">
+        <div>
+          <small>
+            {m.series} · {m.title}
+          </small>
+          <h2 id="matchTitle">{m.teams.map((t) => t.name).join(" vs ")}</h2>
+        </div>
+        <div className="grow" />
+        <button
+          aria-label="Refresh scorecard"
+          disabled={loading}
+          onClick={() => refresh(retry + 1)}
+        >
+          <RefreshCw />
+        </button>
+        <button
+          aria-label="Close scorecard"
+          onClick={() => dialog.current.close()}
+        >
+          <X />
+        </button>
+      </div>
+      <div className="sheetBody">
+        <small>
+          {m.venue} · {dateLabel(m.date)}
+        </small>
+        <div className="summary" aria-live="polite">
+          {m.teams.map((t) => (
+            <div key={t.name}>
+              <small>{t.short || t.name}</small>
+              <strong>{t.score || "–"}</strong>
+              <small>{t.detail}</small>
+            </div>
+          ))}
+        </div>
+        <h3>{card?.status || m.status}</h3>
+        <p>
+          {card?.toss && "Toss won by " + card.toss}
+          {card?.player && " · Player of the match: " + card.player}
+        </p>
+        {card && (
+          <small>
+            Checked {new Date(card.checked).toLocaleTimeString("en-IN")}
+            {!history && !card.finished ? " · Updates every 31s" : ""}
+          </small>
+        )}
+        {failed && (
+          <p role="alert">
+            Detailed scores unavailable. Retrying automatically.
+          </p>
+        )}
+        {!card && loading && <p role="status">Loading innings…</p>}
+        {card && !innings.length && (
+          <p>Innings details have not been published yet.</p>
+        )}
+        <div className="innings">
+          {innings.map((v, k) => (
+            <button
+              key={k}
+              aria-pressed={active === k}
+              onClick={() => select(k)}
+            >
+              {v.short || v.team} · {v.runs}/{v.wickets}
+            </button>
+          ))}
+        </div>
+        {i && (
+          <>
+            <h3>
+              {i.team} · {i.overs} ov {i.target > 0 && " · Target " + i.target}
+            </h3>
+            <div className="tabs">
+              {["Scorecard", "Partnerships", "Overs"].map((t) => (
+                <button
+                  key={t}
+                  aria-pressed={tab === t}
+                  onClick={() => show(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            {tab === "Scorecard" ? (
+              <>
+                {i.bat.length ? (
+                  <Stats
+                    labels={["Batting", "R", "B", "4s", "6s", "SR"]}
+                    rows={i.bat.filter((b) => b[6] !== "DNB")}
+                    bat
+                  />
+                ) : (
+                  <p>Batting figures unavailable.</p>
+                )}
+                <p>
+                  Extras <b>{i.extras ?? "–"}</b> · b {i.byes} · lb {i.legbyes}{" "}
+                  · wd {i.wides} · nb {i.noballs} · p {i.penalties}
+                </p>
+                {!!dnb.length && <p>Did not bat · {dnb.join(", ")}</p>}
+                {i.bowl.length ? (
+                  <Stats
+                    labels={["Bowling", "O", "M", "R", "W", "Econ"]}
+                    rows={i.bowl}
+                  />
+                ) : (
+                  <p>Bowling figures unavailable.</p>
+                )}
+                {!!i.falls.length && (
+                  <Stats
+                    labels={["Fall of wickets", "Runs", "Wkt", "Ov"]}
+                    rows={i.falls}
+                  />
+                )}
+              </>
+            ) : tab === "Partnerships" ? (
+              i.partnerships.length ? (
+                <Stats
+                  labels={["Batter", "Partner", "R", "B"]}
+                  rows={i.partnerships}
+                />
+              ) : (
+                <p>Partnerships unavailable.</p>
+              )
+            ) : i.oversLog.length ? (
+              <Stats
+                labels={["Over", "Runs", "Wkts", "Score"]}
+                rows={i.oversLog
+                  .slice()
+                  .reverse()
+                  .map(([o, r, w, total, lost]) => [
+                    o,
+                    r,
+                    w,
+                    total + "/" + lost,
+                  ])}
+              />
+            ) : (
+              <p>Over breakdown unavailable.</p>
+            )}
+          </>
+        )}
+      </div>
+    </dialog>
+  );
+}

@@ -23,6 +23,27 @@ class Fixtures {
   private final Object liveLock = new Object(),
     historyLock = new Object();
   private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+  private final Object[] cardLocks = {
+    new Object(),
+    new Object(),
+    new Object(),
+    new Object(),
+  };
+
+  @GetMapping("/api/cricket/card/{series}/{match}")
+  JsonNode card(@PathVariable String series, @PathVariable String match) {
+    for (String part : List.of(series, match)) {
+      if (
+        !part.matches("[a-z0-9-]{1,200}-[0-9]{1,12}")
+      ) throw new ResponseStatusException(BAD_REQUEST);
+    }
+    String key = "/series/" + series + "/" + match + "/full-scorecard";
+    return fetch(
+      key,
+      cardLocks[Math.floorMod(key.hashCode(), cardLocks.length)],
+      30000
+    );
+  }
 
   Fixtures(ObjectMapper mapper) throws IOException {
     this.mapper = mapper;
@@ -43,12 +64,20 @@ class Fixtures {
     String key = history
       ? date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
       : "";
-    synchronized (history ? historyLock : liveLock) {
+    return fetch(
+      key,
+      history ? historyLock : liveLock,
+      !history ? 30000 : date.equals(today) ? 180000 : 86400000
+    );
+  }
+
+  private JsonNode fetch(String key, Object lock, long ttl) {
+    synchronized (lock) {
       long now = System.currentTimeMillis();
       JsonNode saved;
       synchronized (cache) {
         saved = cache.get(key);
-        long ttl = !history ? 30000 : date.equals(today) ? 180000 : 86400000;
+        if (saved != null && saved.path("finished").asBoolean()) ttl = 86400000;
         if (
           saved != null && now - saved.path("checked").asLong() < ttl
         ) return saved;
@@ -71,7 +100,7 @@ class Fixtures {
             !process.waitFor(2, TimeUnit.SECONDS) ||
             process.exitValue() != 0 ||
             result == null ||
-            !result.path("matches").isArray()
+            !result.path(key.startsWith("/") ? "innings" : "matches").isArray()
           ) throw new IOException();
           synchronized (cache) {
             if (cache.size() >= 32) cache.remove(

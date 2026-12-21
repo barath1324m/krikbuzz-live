@@ -21,6 +21,14 @@ test("real feed, results, date and team filter", async ({ page }) => {
     ).toBe(width);
     await page.screenshot({ path: "target/live" + width + ".png" });
   }
+  const dialog = page.getByRole("dialog");
+  if (await page.locator(".fixture").count()) {
+    const before = page.url();
+    await page.getByText("Match details", { exact: true }).first().click();
+    await expect(dialog).toContainText("Checked", { timeout: 30000 });
+    expect(page.url()).toBe(before);
+    await page.keyboard.press("Escape");
+  }
   await page.getByText("Match history", { exact: true }).click();
   await expect(page.locator(".fixture").first()).toBeVisible({
     timeout: 30000,
@@ -42,4 +50,24 @@ test("real feed, results, date and team filter", async ({ page }) => {
   await expect(
     page.locator(".fixture").filter({ hasText: "South Africa" }).first(),
   ).toContainText("India won by 7 runs");
+  const url = page.url();
+  await page.getByText("Full scorecard", { exact: true }).first().click();
+  await expect(dialog.locator("table").first()).toContainText("Virat Kohli", {
+    timeout: 30000,
+  });
+  await page.screenshot({ path: "target/scorecard.png" });
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await dialog.getByText("SA · 169/8").click();
+  await expect(dialog).toContainText("Quinton de Kock");
+  await dialog.getByText("Partnerships", { exact: true }).click();
+  await expect(dialog).toContainText("Partner");
+  await dialog.getByText("Overs", { exact: true }).click();
+  await expect(dialog.locator("tbody tr")).toHaveCount(20);
+  await page.getByLabel("Close scorecard").click();
+  expect(page.url()).toBe(url);
+  expect(page.context().pages()).toHaveLength(1);
+  await expect(page.getByLabel("Search matches")).toHaveValue("India");
+  await expect(page.locator('a[href^="http"]')).toHaveCount(0);
 });

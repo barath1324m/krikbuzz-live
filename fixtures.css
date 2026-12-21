@@ -149,3 +149,124 @@ a {
     white-space: normal;
   }
 }
+.openCard {
+  color: var(--lime);
+  margin-top: auto;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 14px 0 0;
+}
+body:has(.scoreSheet[open]) {
+  overflow: hidden;
+}
+.scoreSheet {
+  padding: 0;
+  width: min(740px, 97vw);
+  max-width: 97vw;
+  max-height: 92dvh;
+  overflow-y: auto;
+  color: white;
+}
+.scoreSheet button {
+  float: none;
+}
+.sheetHead {
+  position: sticky;
+  top: 0;
+  background: #13213a;
+  z-index: 3;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 21px;
+}
+.sheetHead h2 {
+  font-size: 19px;
+  margin: 4px 0;
+}
+.sheetBody {
+  padding: 20px;
+}
+.summary,
+.innings {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0;
+}
+.summary > div {
+  flex: 1;
+  background: linear-gradient(135deg, #204482, #15294b);
+  padding: 14px;
+  border-radius: 13px;
+}
+.summary strong {
+  display: block;
+  font-size: clamp(20px, 4vw, 30px);
+  font-variant-numeric: tabular-nums;
+}
+.summary small {
+  color: #c8dcff;
+}
+.sheetBody h3 {
+  color: var(--lime);
+  font-size: 16px;
+}
+.innings {
+  flex-wrap: wrap;
+}
+.innings button {
+  border: 1px solid var(--line);
+  background: #0a111d;
+}
+.innings button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+.scoreSheet table {
+  margin: 14px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.scoreSheet th {
+  background: #19263b;
+  color: #c1cfe4;
+}
+.scoreSheet td,
+.scoreSheet th {
+  padding: 11px 6px;
+}
+.scoreSheet td small {
+  display: block;
+  line-height: 1.5;
+}
+.scoreSheet td:first-child {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.scoreSheet td:nth-child(2) {
+  text-align: right;
+}
+@media (max-width: 560px) {
+  .sheetBody,
+  .sheetHead {
+    padding: 12px;
+  }
+  .scoreSheet td,
+  .scoreSheet th {
+    padding: 10px 3px;
+    font-size: 12px;
+  }
+  .sheetHead h2 {
+    font-size: 16px;
+  }
+  .sheetHead button {
+    padding: 5px;
+  }
+  .scoreSheet .tabs button {
+    padding: 4px;
+  }
+  .scoreSheet .summary > div {
+    padding: 10px;
+  }
+  .scoreSheet .innings button {
+    font-size: 12px;
+  }
+}
