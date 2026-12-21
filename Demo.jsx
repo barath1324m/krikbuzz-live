@@ -9,7 +9,7 @@ function remember(key, data) {
     localStorage.setItem(key, JSON.stringify(data));
   } catch {}
 }
-export default function Demo() {
+export default function Demo({ embedded = false }) {
   const { user } = useContext(Session),
     token = user?.token;
   const [balls, feed] = useState(() => read("demoFeed", [])),
@@ -167,9 +167,22 @@ export default function Demo() {
     run(() => {
       const s = (speech.current = new Speech());
       s.lang = "en-IN";
-      s.onresult = (e) => ask(e.results[0][0].transcript);
-      s.onerror = () => warn("Voice unavailable. Type your question instead.");
-      s.onend = () => listen(false);
+      let received = false;
+      const timer = setTimeout(() => s.abort(), 15000);
+      s.onresult = (e) => {
+        received = true;
+        ask(e.results[0][0].transcript);
+      };
+      s.onerror = () => {
+        received = true;
+        warn("Voice unavailable. Type your question instead.");
+      };
+      s.onend = () => {
+        clearTimeout(timer);
+        listen(false);
+        if (!received)
+          warn("No speech detected. Try again or type your question.");
+      };
       s.start();
       listen(true);
     });
@@ -201,10 +214,11 @@ export default function Demo() {
       throw e;
     }
   }
+  const Container = embedded ? "section" : "main";
   return (
     <>
-      <Header view="demo" />
-      <main className="wrap demo">
+      {!embedded && <Header view="demo" />}
+      <Container className="wrap demo">
         <div className="pitch">
           <span role="status">{status}</span>
           <h1>India vs Australia</h1>T20 · Live demo
@@ -367,7 +381,7 @@ export default function Demo() {
             </section>
           </div>
         </div>
-      </main>
+      </Container>
     </>
   );
 }

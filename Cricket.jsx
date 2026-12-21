@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import Demo from "./Demo.jsx";
 import {
   Header,
   Photo,
@@ -215,12 +216,13 @@ export default function Cricket({ history, view }) {
     <>
       <Header view={view} />
       <main className="wrap listing">
-        {view === "home" && (
+        {view === "home" && !(failed && !data) && (
           <a className="demoLink" href="#demo">
             Live demo · India vs Australia → Predict, chat and follow every ball
           </a>
         )}
-        {view === "home" && (
+        {view === "home" && failed && !data && <Demo embedded />}
+        {view === "home" && !(failed && !data) && (
           <Featured
             matches={matches}
             open={open}
