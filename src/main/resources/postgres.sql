@@ -9,5 +9,6 @@ CREATE TABLE IF NOT EXISTS fixture_chat(id BIGSERIAL PRIMARY KEY,fixture BIGINT,
 CREATE TABLE IF NOT EXISTS fixture_picks(fixture BIGINT,innings INT,ov INT,email VARCHAR(190),bucket VARCHAR(5),PRIMARY KEY(fixture,innings,ov,email));
 
 CREATE INDEX IF NOT EXISTS recent ON chat(email,stamp);
+CREATE TABLE IF NOT EXISTS push_identity(id INT PRIMARY KEY, pub TEXT NOT NULL, secret TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS room ON fixture_chat(fixture,id);
 CREATE INDEX IF NOT EXISTS recent_email ON fixture_chat(email,stamp);

@@ -16,7 +16,7 @@ services:
       - key: JAVA_TOOL_OPTIONS
         value: "-Xmx230m -XX:ActiveProcessorCount=2"
       - key: FRONTEND_ORIGIN
-        sync: false
+        value: https://krikbuzz-live-six.vercel.app
       - key: PGHOST
         fromDatabase:
           name: krikbuzz-data

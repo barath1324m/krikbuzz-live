@@ -14,8 +14,21 @@ class Push implements WebMvcConfigurer {
 
   final JdbcTemplate db;
 
-  Push(JdbcTemplate db) {
+  static volatile Map<String,String> identity = System.getenv();
+
+  Push(JdbcTemplate db) throws Exception {
     this.db = db;
+    if (!enabled() && "render".equals(System.getenv("SPRING_PROFILES_ACTIVE"))) {
+      var generator = new ProcessBuilder("node","-e",
+        "console.log(JSON.stringify(require('web-push').generateVAPIDKeys()))").start();
+      var keys = new ObjectMapper().readTree(generator.getInputStream());
+      if (generator.waitFor()!=0) throw new IOException("Web Push initialization failed");
+      db.update("insert into push_identity values(1,?,?) on conflict(id) do nothing",
+        keys.get("publicKey").asText(),keys.get("privateKey").asText());
+      identity=db.queryForObject("select pub,secret from push_identity where id=1",
+        (rs,i)->Map.of("VAPID_PUBLIC",rs.getString(1),"VAPID_PRIVATE",rs.getString(2),
+          "VAPID_SUBJECT",System.getenv("FRONTEND_ORIGIN")));
+    }
   }
 
   public void addCorsMappings(CorsRegistry r) {
@@ -28,12 +41,12 @@ class Push implements WebMvcConfigurer {
   static boolean enabled() {
     return List.of("VAPID_PUBLIC", "VAPID_PRIVATE", "VAPID_SUBJECT")
       .stream()
-      .allMatch(k -> !System.getenv().getOrDefault(k, "").isBlank());
+      .allMatch(k -> !identity.getOrDefault(k, "").isBlank());
   }
 
   @GetMapping("/api/matches/demo/push")
   Object key() {
-    return Map.of("publicKey", enabled() ? System.getenv("VAPID_PUBLIC") : "");
+    return Map.of("publicKey", enabled() ? identity.get("VAPID_PUBLIC") : "");
   }
 
   @PostMapping("/api/matches/demo/push")
@@ -71,9 +84,11 @@ class Push implements WebMvcConfigurer {
     );
     if (rows.isEmpty()) return;
     try {
-      var proc = new ProcessBuilder("node", "notify.cjs")
-        .redirectError(ProcessBuilder.Redirect.INHERIT)
-        .start();
+      var worker = new ProcessBuilder("node", "notify.cjs")
+        .redirectError(ProcessBuilder.Redirect.INHERIT);
+      for(String k:List.of("VAPID_PRIVATE","VAPID_PUBLIC","VAPID_SUBJECT"))
+        worker.environment().put(k,identity.get(k));
+      var proc=worker.start();
       try (var out = proc.getOutputStream()) {
         json.writeValue(
           out,
