@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-The home screen shows real cricket scores. Open **Match history** to search a rolling results window by team, series, format or venue. Change **Through** to browse an earlier period. Select **Match details** or **Full scorecard** to view innings, batting, bowling, wickets, partnerships and over totals inside Krikbuzz. Close the panel to return to the filtered list. Coverage varies by fixture. **Demo match** opens the separate simulated India vs Australia T20 with predictions, commentary, chat and Q&A.
+The home screen shows real cricket scores. Open **Match history** to search by team, series, format or venue. Change **Through** to browse an earlier period. Select **Match details** or **Full scorecard** for lineups, batting, bowling, wickets, partnerships, over graphs and recent deliveries. Availability varies by fixture. Real match chat, rankings and predictions use separate rooms for each fixture. Ask the match answers supported questions from the selected innings. The competition simulator remains accessible only through the backend API.
 
 Real scores come from ESPNcricinfo public listings via a server-side Node 24 adapter. Keep node on the server PATH, including when running the JAR. The Dockerfile includes it. Live updates poll every 31 seconds, and the source may have additional delay. This unofficial integration depends on its page structure and availability. Verify data redistribution permissions or replace the adapter with a licensed feed before public deployment.
 
@@ -37,9 +37,9 @@ Without a key the app uses factual templates, keyword intent matching and a basi
 
 - `mvn test` checks scoring, over transitions, strike changes and innings rollover.
 - With the server running set `$env:BASE='http://localhost:8181'` and run `npm test`. This creates a fan and posts predictions and chat. Use a test database. The socket test expects clocks in sync and no other simulator triggers.
-- `npx playwright test ui.spec.mjs` uses installed Edge and the same BASE to check layouts, Q&A and offline reload.
+- `npx playwright test ui.spec.mjs` uses installed Edge and the same BASE to check layouts, scorecard questions, account creation and chat. Use a test database.
 - `npx playwright test scores.spec.mjs` checks live listings and historical search against the 2024 T20 World Cup final. Requires internet access.
-- Try disabling networking during play, then reconnecting. Inspect the since cursor in the WebSocket URL. Wicket alerts require notification permission and an open connected page. Voice questions need browser speech recognition.
+- Wicket alerts require recent delivery coverage, notification permission and an open connected match. Voice questions need browser speech recognition.
 
 ## Deploy
 
@@ -47,6 +47,6 @@ Build the Dockerfile on an always-on host with a persistent MySQL database. Supp
 
 ## Three-line description
 
-Krikbuzz Live streams a simulated India–Australia T20 to React fans and replays every missed delivery after reconnect.  
-Spring Boot and MySQL lock next-over predictions, award points and power live chat and rankings.  
-AI adds commentary, moderates chat and routes questions to recorded stats, with voice input and offline scorecards on supported browsers.
+Krikbuzz Live shows current and historical matches with batting, bowling and over graphs.<br>
+Spring Boot and MySQL power match chat, predictions and rankings.<br>
+The separate competition simulator provides WebSocket delivery replay and AI integration.

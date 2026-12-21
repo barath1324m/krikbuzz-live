@@ -31,16 +31,66 @@ async function load(date) {
     : date
       ? "/live-cricket-match-results?date=" + date
       : "/live-cricket-score";
-  const response = await fetch(base + url, {
-    signal: AbortSignal.timeout(14000),
-  });
-  if (!response.ok) throw Error("Feed returned " + response.status);
-  const html = await response.text();
-  const script = html.match(/<script id=.__NEXT_DATA__.[^>]*>(.*?)<\/script>/s);
-  const data = JSON.parse(script[1]).props.appPageProps.data;
+  async function page(path, timeout = 14000) {
+    const response = await fetch(base + path, {
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (!response.ok) throw Error("Feed returned " + response.status);
+    const html = await response.text();
+    const script = html.match(
+      /<script id=.__NEXT_DATA__.[^>]*>(.*?)<\/script>/s,
+    );
+    return JSON.parse(script[1]).props.appPageProps.data;
+  }
+  const data = await page(url);
   if (card) {
     const { match: m, content: c } = data;
     const name = (p) => p?.longName || p?.name;
+    const players = new Map();
+    const squads = (c.matchPlayers?.teamPlayers || []).map((t) => ({
+      team: name(t.team),
+      type: t.type,
+      players: (t.players || [])
+        .filter((p) => !p.isWithdrawn)
+        .map((p) => {
+          players.set(p.player.id, name(p.player));
+          return [name(p.player), p.playerRoleType];
+        }),
+    }));
+    let recent = [];
+    if (m.hasCommentary) {
+      try {
+        const feed = await page(
+          url.replace(/full-scorecard$/, "ball-by-ball-commentary"),
+          6000,
+        );
+        recent = (feed.content?.comments || [])
+          .filter(
+            (b) => b.batsmanPlayerId && b.bowlerPlayerId && b.totalRuns != null,
+          )
+          .slice(0, 24)
+          .map((b) => ({
+            id: b.id,
+            innings: b.inningNumber,
+            over: b.oversActual,
+            batter: players.get(b.batsmanPlayerId),
+            bowler: players.get(b.bowlerPlayerId),
+            runs: b.totalRuns,
+            wicket: b.isWicket,
+            extra: b.wides
+              ? "wide"
+              : b.noballs
+                ? "no ball"
+                : b.legbyes
+                  ? "leg bye"
+                  : b.byes
+                    ? "bye"
+                    : null,
+          }));
+      } catch {
+        /* Scorecards can be available without a commentary feed. */
+      }
+    }
     const innings = [...(c.innings || []), ...(c.superOverInnings || [])]
       .filter((i) => i.isBatted || i.runs != null)
       .map((i) => ({
@@ -50,6 +100,11 @@ async function load(date) {
         wickets: i.wickets,
         overs: i.overs,
         balls: i.balls,
+        number: i.inningNumber,
+        limit: i.totalBalls,
+        perOver: i.ballsPerOver || 6,
+        current: i.isCurrent,
+        stand: i.inningPartnerships?.find((p) => p.isLive)?.runs,
         target: i.target,
         extras: i.extras,
         byes: i.byes,
@@ -66,6 +121,9 @@ async function load(date) {
           b.strikerate,
           b.dismissalText?.long?.trim() ||
             (b.battedType === "yes" && !b.isOut ? "Not out" : b.battedType),
+          b.currentType,
+          b.isOut,
+          b.battedType,
         ]),
         bowl: (i.inningBowlers || []).map((b) => [
           name(b.player),
@@ -74,6 +132,7 @@ async function load(date) {
           b.conceded,
           b.wickets,
           b.economy,
+          b.currentType,
         ]),
         falls: (i.inningFallOfWickets || []).map((w) => [
           name(w.dismissalBatsman),
@@ -87,6 +146,7 @@ async function load(date) {
           o.overWickets,
           o.totalRuns,
           o.totalWickets,
+          o.isComplete,
         ]),
         partnerships: (i.inningPartnerships || []).map((p) => [
           name(p.player1),
@@ -98,6 +158,15 @@ async function load(date) {
     process.stdout.write(
       JSON.stringify({
         innings,
+        recent,
+        squads,
+        id: m.objectId,
+        scores: m.teams.map((t) => ({
+          name: name(t.team),
+          short: t.team.abbreviation,
+          score: t.score,
+          detail: t.scoreInfo,
+        })),
         ...matchStatus(m),
         checked: Date.now(),
         player: name(

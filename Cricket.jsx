@@ -7,8 +7,15 @@ import {
   X,
   RefreshCw,
   History,
-  FlaskConical,
 } from "lucide-react";
+import {
+  Account,
+  Alerts,
+  BallFeed,
+  FanPanel,
+  rate,
+  outcome,
+} from "./MatchRoom.jsx";
 
 const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(
@@ -156,7 +163,11 @@ export default function Cricket({ history }) {
     .sort((a, b) =>
       history
         ? b.date.localeCompare(a.date)
-        : Number(a.finished) - Number(b.finished),
+        : Number(a.finished) - Number(b.finished) ||
+          Number(b.teams.some((t) => t.score)) -
+            Number(a.teams.some((t) => t.score)) ||
+          Number(a.coverage === "unavailable") -
+            Number(b.coverage === "unavailable"),
     );
   const rows = matches.filter(
     (m) =>
@@ -175,10 +186,7 @@ export default function Cricket({ history }) {
             Krik<span>buzz</span>
           </strong>
           <div className="grow" />
-          <a href="#demo">
-            <FlaskConical size={16} />
-            Demo match
-          </a>
+          <Account />
         </div>
       </header>
       <main className="wrap listing">
@@ -317,6 +325,171 @@ export default function Cricket({ history }) {
   );
 }
 import "./fixtures.css";
+function Squads({ card }) {
+  return card.squads.length ? (
+    <div className="squads">
+      {card.squads.map((s, k) => (
+        <div key={k}>
+          <h3>{s.team}</h3>
+          <small>{s.type === "PLAYING" ? "Playing XI" : s.type}</small>
+          {s.players.map(([name, role], n) => (
+            <p key={n}>
+              {name} <b>{role === "P" ? "" : role}</b>
+            </p>
+          ))}
+        </div>
+      ))}
+    </div>
+  ) : (
+    <p>Lineups have not been announced.</p>
+  );
+}
+function Graph({ i }) {
+  const max = Math.max(1, ...i.oversLog.map((o) => o[1]));
+  return i.oversLog.length ? (
+    <>
+      <h3>Runs per over</h3>
+      <p>Red bars mark overs with a wicket.</p>
+      <div className="bars">
+        {i.oversLog.map(([n, r, w]) => (
+          <div
+            key={n}
+            title={"Over " + n + " · " + r + " runs · " + w + " wickets"}
+          >
+            <small>{r}</small>
+            <span
+              style={{
+                height: Math.max(2, (125 * r) / max),
+                background: w ? "#ff7889" : "var(--lime)",
+              }}
+            />
+            <small>{n}</small>
+          </div>
+        ))}
+      </div>
+    </>
+  ) : (
+    <p>Over totals unavailable.</p>
+  );
+}
+function Overview({ i, card, dnb, recent, current }) {
+  const active = i.bat
+    .filter((b) => b[7] || (b[9] === "yes" && b[6] === "Not out"))
+    .sort((a, b) => (a[7] || 3) - (b[7] || 3));
+  const bowlers = i.bowl.filter((b) => b[6]).sort((a, b) => a[6] - b[6]);
+  const last = i.falls.at(-1);
+  const lastFive = i.oversLog.slice(-5);
+  const remaining = i.limit - i.balls;
+  const need = i.target - i.runs;
+  const chasing = current && i.target > 0 && need > 0 && remaining > 0;
+  const heading = current ? "At the crease" : "Leading batters";
+  const top = i.bat
+    .filter((b) => b[1] != null)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3);
+  const bowling = i.bowl
+    .slice()
+    .sort((a, b) => b[4] - a[4] || a[3] - b[3])
+    .slice(0, 3);
+  const bat = current ? active : top;
+  const bowl = current && bowlers.length ? bowlers : bowling;
+  return (
+    <>
+      <div className="metrics">
+        <div>
+          Run rate<strong>{rate(i)}</strong>
+        </div>
+        {chasing && (
+          <div>
+            Required rate
+            <strong>{((need * i.perOver) / remaining).toFixed(2)}</strong>
+          </div>
+        )}
+        <div>
+          Boundaries
+          <strong>
+            {i.bat.reduce((s, b) => s + (b[3] || 0) + (b[4] || 0), 0)}
+          </strong>
+        </div>
+        {!!lastFive.length && (
+          <div>
+            Last {lastFive.length} ov
+            <strong>
+              {lastFive.reduce((s, o) => s + o[1], 0)}/
+              {lastFive.reduce((s, o) => s + o[2], 0)}
+            </strong>
+          </div>
+        )}
+      </div>
+      {chasing && (
+        <p>
+          {i.team} need {need} from {remaining} balls.
+        </p>
+      )}
+      {!!recent.length && (
+        <>
+          <div className="ballStrip">
+            <small>Recent</small>
+            {recent
+              .slice(0, 10)
+              .reverse()
+              .map((b) => (
+                <b key={b.id} className={"chip c" + (b.wicket ? "W" : b.runs)}>
+                  {b.wicket ? "W" : b.extra ? b.runs + "+" : b.runs}
+                </b>
+              ))}
+          </div>
+          {current && <Alerts card={card} />}
+        </>
+      )}
+      <h3>{heading}</h3>
+      {bat.length ? (
+        <Stats
+          labels={["Batter", "R", "B", "4s", "6s", "SR"]}
+          rows={bat.map((b) => [
+            b[0] + (current && b[7] === 1 ? " *" : ""),
+            ...b.slice(1),
+          ])}
+        />
+      ) : (
+        <p>Current batters unavailable.</p>
+      )}
+      {current && i.stand != null && <p>Partnership · {i.stand} runs</p>}
+      <h3>
+        {current && bowlers.length ? "Current bowlers" : "Leading bowlers"}
+      </h3>
+      {bowl.length ? (
+        <Stats
+          labels={["Bowler", "O", "M", "R", "W", "Econ"]}
+          rows={bowl.map((b) => [
+            b[0] + (current && b[6] === 1 ? " *" : ""),
+            ...b.slice(1),
+          ])}
+        />
+      ) : (
+        <p>Bowling figures unavailable.</p>
+      )}
+      {last && (
+        <p>
+          <strong>Last wicket</strong> · {last[0]} at {last[1]}/{last[2]} (
+          {last[3]} ov)
+        </p>
+      )}
+      {!!dnb.length && (
+        <>
+          <h3>{current ? "Yet to bat" : "Did not bat"}</h3>
+          <div className="waiting">
+            {dnb.map((n) => (
+              <span key={n}>{n}</span>
+            ))}
+          </div>
+        </>
+      )}
+      <h3>Latest deliveries</h3>
+      <BallFeed balls={recent.slice(0, 6)} />
+    </>
+  );
+}
 function Stats({ labels, rows, bat = false }) {
   return (
     <table>
@@ -350,7 +523,7 @@ function Scorecard({ match: m, history, close, onFinish }) {
     [loading, busy] = useState(true),
     [retry, refresh] = useState(0);
   const [index, select] = useState(null),
-    [tab, show] = useState("Scorecard");
+    [tab, show] = useState(m.finished || history ? "Scorecard" : "Live");
   useEffect(() => {
     dialog.current.showModal();
   }, []);
@@ -366,6 +539,12 @@ function Scorecard({ match: m, history, close, onFinish }) {
         if (!response.ok) throw Error();
         const result = await response.json();
         if (controller.signal.aborted) return;
+        try {
+          localStorage.setItem(
+            "lastCard",
+            JSON.stringify({ path: m.card, result }),
+          );
+        } catch {}
         set(result);
         if (result.finished && !m.finished)
           onFinish((old) => ({
@@ -377,6 +556,8 @@ function Scorecard({ match: m, history, close, onFinish }) {
           timer = setTimeout(update, 31000);
       } catch {
         if (!controller.signal.aborted) {
+          const stored = JSON.parse(localStorage.getItem("lastCard") || "null");
+          if (stored?.path === m.card) set((old) => old || stored.result);
           error(true);
           timer = setTimeout(update, 31000);
         }
@@ -394,11 +575,16 @@ function Scorecard({ match: m, history, close, onFinish }) {
   const active = index ?? (history ? 0 : innings.length - 1);
   const i = innings[active];
   const dnb = i?.bat.filter((b) => b[6] === "DNB").map((b) => b[0]);
+  const running = !m.finished && !card?.finished && !history;
+  const current = running && active === innings.length - 1;
+  const recent = card?.recent?.filter((b) => b.innings === i?.number) || [];
   return (
     <dialog
       className="scoreSheet"
       ref={dialog}
-      onClose={close}
+      onClose={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
       aria-labelledby="matchTitle"
     >
       <div className="sheetHead row">
@@ -428,13 +614,15 @@ function Scorecard({ match: m, history, close, onFinish }) {
           {m.venue} · {dateLabel(m.date)}
         </small>
         <div className="summary" aria-live="polite">
-          {m.teams.map((t) => (
-            <div key={t.name}>
-              <small>{t.short || t.name}</small>
-              <strong>{t.score || "–"}</strong>
-              <small>{t.detail}</small>
-            </div>
-          ))}
+          {(card?.scores?.some((t) => t.score) ? card.scores : m.teams).map(
+            (t) => (
+              <div key={t.name}>
+                <small>{t.short || t.name}</small>
+                <strong>{t.score || "–"}</strong>
+                <small>{t.detail}</small>
+              </div>
+            ),
+          )}
         </div>
         <h3>
           {m.finished || card?.finished
@@ -477,77 +665,127 @@ function Scorecard({ match: m, history, close, onFinish }) {
             </button>
           ))}
         </div>
-        {i && (
+        {card && (
           <>
-            <h3>
-              {i.team} · {i.overs} ov {i.target > 0 && " · Target " + i.target}
-            </h3>
-            <div className="tabs">
-              {["Scorecard", "Partnerships", "Overs"].map((t) => (
+            <div className="matchTabs">
+              {[
+                running ? "Live" : "Overview",
+                "Scorecard",
+                "Commentary",
+                "Overs",
+                "Partnerships",
+                "Graphs",
+                "Squads",
+                "Predictions",
+                "Fan chat",
+                "Ask the match",
+              ].map((t) => (
                 <button
                   key={t}
-                  aria-pressed={tab === t}
+                  aria-pressed={
+                    tab === t || (tab === "Live" && t === "Overview")
+                  }
                   onClick={() => show(t)}
                 >
                   {t}
                 </button>
               ))}
             </div>
-            {tab === "Scorecard" ? (
+            {["Fan chat", "Ask the match", "Predictions"].includes(tab) ? (
+              <FanPanel
+                key={tab + active}
+                path={m.card}
+                card={card}
+                tab={tab}
+                i={i}
+              />
+            ) : tab === "Squads" ? (
+              <Squads card={card} />
+            ) : !i && !["Live", "Overview"].includes(tab) ? (
+              <p>{tab} will appear once the provider reports innings data.</p>
+            ) : !i ? (
+              <Squads card={card} />
+            ) : tab === "Live" || tab === "Overview" ? (
+              <Overview
+                i={i}
+                card={card}
+                dnb={dnb}
+                recent={recent}
+                current={current}
+              />
+            ) : tab === "Graphs" ? (
+              <Graph i={i} />
+            ) : tab === "Commentary" ? (
+              <BallFeed balls={recent} />
+            ) : (
               <>
-                {i.bat.length ? (
+                <h3>
+                  {i.team} · {i.overs} ov{" "}
+                  {i.target > 0 && " · Target " + i.target}
+                </h3>
+                {tab === "Scorecard" ? (
+                  <>
+                    {i.bat.length ? (
+                      <Stats
+                        labels={["Batting", "R", "B", "4s", "6s", "SR"]}
+                        rows={i.bat.filter((b) => b[6] !== "DNB")}
+                        bat
+                      />
+                    ) : (
+                      <p>Batting figures unavailable.</p>
+                    )}
+                    <p>
+                      Extras <b>{i.extras ?? "–"}</b> · b {i.byes} · lb{" "}
+                      {i.legbyes} · wd {i.wides} · nb {i.noballs} · p{" "}
+                      {i.penalties}
+                    </p>
+                    {!!dnb.length && (
+                      <p>
+                        {current ? "Yet to bat" : "Did not bat"} ·{" "}
+                        {dnb.join(", ")}
+                      </p>
+                    )}
+                    {i.bowl.length ? (
+                      <Stats
+                        labels={["Bowling", "O", "M", "R", "W", "Econ"]}
+                        rows={i.bowl}
+                      />
+                    ) : (
+                      <p>Bowling figures unavailable.</p>
+                    )}
+                    {!!i.falls.length && (
+                      <Stats
+                        labels={["Fall of wickets", "Runs", "Wkt", "Ov"]}
+                        rows={i.falls}
+                      />
+                    )}
+                  </>
+                ) : tab === "Partnerships" ? (
+                  i.partnerships.length ? (
+                    <Stats
+                      labels={["Batter", "Partner", "R", "B"]}
+                      rows={i.partnerships}
+                    />
+                  ) : (
+                    <p>Partnerships unavailable.</p>
+                  )
+                ) : i.oversLog.length ? (
                   <Stats
-                    labels={["Batting", "R", "B", "4s", "6s", "SR"]}
-                    rows={i.bat.filter((b) => b[6] !== "DNB")}
-                    bat
+                    labels={["Over", "Runs", "Wkts", "Score"]}
+                    rows={i.oversLog
+                      .slice()
+                      .reverse()
+                      .map(([o, r, w, total, lost]) => [
+                        o,
+                        r,
+                        w,
+                        total + "/" + lost,
+                      ])}
                   />
                 ) : (
-                  <p>Batting figures unavailable.</p>
-                )}
-                <p>
-                  Extras <b>{i.extras ?? "–"}</b> · b {i.byes} · lb {i.legbyes}{" "}
-                  · wd {i.wides} · nb {i.noballs} · p {i.penalties}
-                </p>
-                {!!dnb.length && <p>Did not bat · {dnb.join(", ")}</p>}
-                {i.bowl.length ? (
-                  <Stats
-                    labels={["Bowling", "O", "M", "R", "W", "Econ"]}
-                    rows={i.bowl}
-                  />
-                ) : (
-                  <p>Bowling figures unavailable.</p>
-                )}
-                {!!i.falls.length && (
-                  <Stats
-                    labels={["Fall of wickets", "Runs", "Wkt", "Ov"]}
-                    rows={i.falls}
-                  />
+                  <p>Over breakdown unavailable.</p>
                 )}
               </>
-            ) : tab === "Partnerships" ? (
-              i.partnerships.length ? (
-                <Stats
-                  labels={["Batter", "Partner", "R", "B"]}
-                  rows={i.partnerships}
-                />
-              ) : (
-                <p>Partnerships unavailable.</p>
-              )
-            ) : i.oversLog.length ? (
-              <Stats
-                labels={["Over", "Runs", "Wkts", "Score"]}
-                rows={i.oversLog
-                  .slice()
-                  .reverse()
-                  .map(([o, r, w, total, lost]) => [
-                    o,
-                    r,
-                    w,
-                    total + "/" + lost,
-                  ])}
-              />
-            ) : (
-              <p>Over breakdown unavailable.</p>
             )}
           </>
         )}

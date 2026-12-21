@@ -277,3 +277,117 @@ body:has(.scoreSheet[open]) {
     font-size: 12px;
   }
 }
+.matchTabs,
+.waiting,
+.ballStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0;
+}
+.matchTabs {
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.matchTabs button,
+.waiting span {
+  border-radius: 8px;
+  background: #19273c;
+  color: #c3d0e4;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.matchTabs button[aria-pressed="true"] {
+  background: var(--lime);
+  color: #102000;
+}
+.metrics,
+.squads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.metrics div {
+  background: #0a1322;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.metrics strong {
+  display: block;
+  color: white;
+  font-size: 20px;
+  margin-top: 6px;
+}
+.squads {
+  grid-template-columns: 1fr 1fr;
+}
+.squads p {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.squads b,
+.matchChat strong {
+  color: var(--lime);
+}
+.ballStrip,
+.delivery {
+  align-items: center;
+}
+.delivery {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.delivery small {
+  display: block;
+  margin-top: 4px;
+}
+.bars {
+  display: flex;
+  overflow: auto;
+  gap: 6px;
+  align-items: end;
+  padding: 16px 0;
+}
+.bars div {
+  min-width: 22px;
+  flex: 1;
+  text-align: center;
+}
+.bars span {
+  display: block;
+  border-radius: 4px;
+  margin: 4px 0;
+}
+.matchChat {
+  overflow: auto;
+  max-height: 260px;
+  overflow-wrap: anywhere;
+}
+.fanPanel .composer {
+  margin: 12px 0;
+}
+.fanPanel h3 {
+  margin: 14px 0;
+}
+@media (max-width: 560px) {
+  .matchTabs button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .sheetHead h2 {
+    overflow-wrap: anywhere;
+  }
+  .summary > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .squads {
+    overflow-wrap: anywhere;
+  }
+}

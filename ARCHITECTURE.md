@@ -6,7 +6,9 @@ The browser requests GET /api/cricket/card/{series}/{match} from the same origin
 
 GET /api/cricket/live and GET /api/cricket/history?date=YYYY-MM-DD return scoreboard summaries from public ESPNcricinfo listings. History defaults to the current Indian date and returns the source's results window. The Java controller validates the date and coalesces requests behind separate live and results locks. The Node adapter receives the validated date and extracts only the scoreboard fields. A bounded server cache shares live results for 30 seconds, today's history for three minutes and past windows for one day. The browser keeps the most recent default windows for offline reads. A failed refresh displays an availability warning. A checked timestamp measures retrieval time, not the age of the original score.
 
-These summaries are separate from the simulator. They cannot support ball-level replay, prediction settlement or AI stats. Those features remain on the demo feed below.
+The UI shows only real fixtures. Each scorecard can include up to 24 recent delivery records. The browser formats factual descriptions and answers supported questions locally. It polls chat every three seconds. The fans API validates the fixture against its scorecard and keys chat and picks by fixture ID. Real prediction windows follow the latest published over. Leaderboards recompute points from completed over totals on read. Delayed coverage means a prediction may lock after the physical delivery. No over log means no predictions. Real matches have no guaranteed ball-level replay.
+
+The remaining sections describe the separate competition simulator API.
 
 ## One ordered writer
 
@@ -16,7 +18,7 @@ Innings are numbered continuously from 1. Odd innings are India batting first, e
 
 ## Replay without a gap
 
-GET /api/matches/demo/balls?since=N returns all stored balls with seq greater than N. The UI first requests the latest snapshot to bound a fresh connection's history. It keeps the latest 160 events in local storage. A returning browser sends its last sequence to /ws?matchId=demo&since=N.
+GET /api/matches/demo/balls?since=N returns all stored balls with seq greater than N. A returning API client sends its last sequence to /ws?matchId=demo&since=N.
 
 The hub adds a queue and reads the committed cutoff while holding the writer lock. The connection's virtual thread reads (N, cutoff] in pages of 256 and then drains the live queue. Broadcast never waits for network writes. A queue over 512 messages closes that connection so it can replay. Chat and commentary are auxiliary messages. Only balls advance the cursor. Chat refreshes the latest 50 messages on reconnect.
 
