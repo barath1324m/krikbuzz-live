@@ -1,0 +1,31 @@
+# How Krikbuzz Live works
+
+## One ordered writer
+
+The demo is the only match. Every 2.4 seconds the Spring scheduler calls the same synchronized delivery method as an authorized admin. It copies the last committed snapshot, applies one outcome and commits the new ball and any prediction awards together. The snapshot includes batter arrays, the legal count and the chase target. A restart loads the greatest sequence. No sequence resets when a game loops.
+
+Innings are numbered continuously from 1. Odd innings are India batting first, even innings are Australia chasing. Overs are 1-based. A wide adds a run without advancing the legal count or changing strike. The simulator uses dots, singles, twos, boundaries, wickets and wides. Ten wickets, 120 legal balls or reaching the target ends an innings. This is a simplified T20 simulation.
+
+## Replay without a gap
+
+GET /api/matches/demo/balls?since=N returns all stored balls with seq greater than N. The UI first requests the latest snapshot to bound a fresh connection's history. It keeps the latest 160 events in local storage. A returning browser sends its last sequence to /ws?matchId=demo&since=N.
+
+The hub adds a queue and reads the committed cutoff while holding the writer lock. The connection's virtual thread reads (N, cutoff] in pages of 256 and then drains the live queue. Broadcast never waits for network writes. A queue over 512 messages closes that connection so it can replay. Chat and commentary are auxiliary messages. Only balls advance the cursor. Chat refreshes the latest 50 messages on reconnect.
+
+## Predictions and identity
+
+BCrypt hashes passwords. The API returns a 256-bit opaque token, stores its SHA-256 digest and looks up the current role on each protected request. Expiry is 24 hours. Sign-out clears browser state. Use TLS and protect against XSS because the token is stored in local storage.
+
+Only the next over of the active innings is open. The same lock serializes picks and deliveries, including a wide opening the over. A composite primary key rejects repeats. At the end of each over, including a truncated final over, buckets earn 10, 3 or 0. The leaderboard aggregates across demo innings. Chat limits successful posts in a rolling ten-second window per account.
+
+## AI boundary
+
+A separate virtual thread requests a line from the outcome alone. Fans get a template immediately and a commentary update keyed by sequence if the provider responds. Generated commentary is length and digit checked, but free text can still misdescribe the delivery. It never changes stats. The three end-of-innings highlights are calculated locally.
+
+Ask reads the committed snapshot. The model selects an intent, never a number. Java computes answers from totals, wickets, rate, target and last delivery. Unknown intents return a refusal. Ambiguous questions can still be misclassified. Top scorer refers to this innings, with ties broken by lineup order. Chat applies local abuse checks then requires a SAFE response when configured.
+
+## At 100,000 fans
+
+One JVM holds all socket queues. File descriptor limits, TLS, memory and outbound bandwidth will become bottlenecks. A 1 KB ball every 2.4 seconds to 100,000 sockets is roughly 42 MB/s before overhead. Chat multiplies this cost. The public unbounded history route, aggregate leaderboard, expired sessions and LLM quota also need attention.
+
+Before horizontal scaling, elect a single writer, publish committed events through a transactional outbox and Redis Streams, and give each hub a cursor with database gap recovery. Move rate limits to atomic shared counters, materialize rankings, cache recent pages, partition history and add admission limits for AI and authentication. Redis and background Web Push are not implemented.
