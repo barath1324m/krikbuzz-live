@@ -101,12 +101,16 @@ class Ai {
 
   static boolean abusive(String text) {
     // Only complete, pre-reviewed cheers bypass the remote classifier.
-    if (text.matches("(?i)(go (india|australia)|well played|great shot|good game)[!.]{0,3}")) return false;
+    if (
+      text.matches(
+        "(?i)(go (india|australia)|well played|great shot|good game)[!.]{0,3}"
+      )
+    ) return false;
     if (
       text
         .toLowerCase(Locale.ROOT)
         .matches(
-          "(?s).*(fuck|bitch|asshole|idiot|moron|stupid|kill yourself|kys|bastard|chutiya|madarchod|shit|loser).*"
+          "(?s).*\\b(fuck(?:ing)?|bitch|asshole|idiots?|morons?|stupid|kill yourself|kys|bastard|chutiya|madarchod|shit|loser|human garbage|you are trash)\\b.*"
         )
     ) return true;
     String verdict = classify(
@@ -114,9 +118,11 @@ class Ai {
       text
     );
     if (key == null || key.isBlank()) return false;
-    if (!Set.of("SAFE","BLOCK").contains(verdict.toUpperCase(Locale.ROOT))) {
+    if (!Set.of("SAFE", "BLOCK").contains(verdict.toUpperCase(Locale.ROOT))) {
       throw new org.springframework.web.server.ResponseStatusException(
-        org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Moderation unavailable");
+        org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+        "Moderation unavailable"
+      );
     }
     return verdict.equalsIgnoreCase("BLOCK");
   }

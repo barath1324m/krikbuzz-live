@@ -154,10 +154,7 @@ export function Featured({ matches, open, saved, toggle, busy }) {
     set(null);
     if (!m?.card) return;
     const controller = new AbortController();
-    fetch(
-      (import.meta.env.VITE_API_ORIGIN || "") + "/api/cricket/card/" + m.card,
-      { signal: controller.signal },
-    )
+    fetch("/api/cricket/card/" + m.card, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (!controller.signal.aborted) set(c);
@@ -360,10 +357,7 @@ function Recap({ match: m }) {
     [elapsed, time] = useState(0);
   useEffect(() => {
     const c = new AbortController();
-    fetch(
-      (import.meta.env.VITE_API_ORIGIN || "") + "/api/cricket/card/" + m.card,
-      { signal: c.signal },
-    )
+    fetch("/api/cricket/card/" + m.card, { signal: c.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then(set)
       .catch(() => {});

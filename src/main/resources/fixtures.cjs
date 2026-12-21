@@ -159,28 +159,24 @@ async function load(date) {
           p.balls,
         ]),
       }));
-    process.stdout.write(
-      JSON.stringify({
-        innings,
-        recent,
-        squads,
-        id: m.objectId,
-        scores: m.teams.map((t) => ({
-          name: name(t.team),
-          short: t.team.abbreviation,
-          score: t.score,
-          detail: t.scoreInfo,
-        })),
-        ...matchStatus(m),
-        checked: Date.now(),
-        player: name(
-          c.matchPlayerAwards?.find((a) => a.type === "PLAYER_OF_MATCH")
-            ?.player,
-        ),
-        toss: name(m.teams.find((t) => t.team.id === m.tossWinnerTeamId)?.team),
-      }),
-    );
-    return;
+    return {
+      innings,
+      recent,
+      squads,
+      id: m.objectId,
+      scores: m.teams.map((t) => ({
+        name: name(t.team),
+        short: t.team.abbreviation,
+        score: t.score,
+        detail: t.scoreInfo,
+      })),
+      ...matchStatus(m),
+      checked: Date.now(),
+      player: name(
+        c.matchPlayerAwards?.find((a) => a.type === "PLAYER_OF_MATCH")?.player,
+      ),
+      toss: name(m.teams.find((t) => t.team.id === m.tossWinnerTeamId)?.team),
+    };
   }
   const matches = (data.content || data.data.content).matches;
   const rows = matches
@@ -216,11 +212,13 @@ async function load(date) {
         "-" +
         m.objectId,
     }));
-  process.stdout.write(JSON.stringify({ matches: rows, checked: Date.now() }));
+  return { matches: rows, checked: Date.now() };
 }
-module.exports = { matchStatus };
+module.exports = { matchStatus, load };
 if (process.argv[1] === "-" || require.main === module)
-  load(process.argv[2]).catch((e) => {
-    console.error(e.message);
-    process.exitCode = 1;
-  });
+  load(process.argv[2])
+    .then((data) => process.stdout.write(JSON.stringify(data)))
+    .catch((e) => {
+      console.error(e.message);
+      process.exitCode = 1;
+    });

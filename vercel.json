@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    {"source":"/api/cricket/:view(live|history)","destination":"/api/fixtures?view=:view"},
+    {"source":"/api/cricket/card/:series/:match","destination":"/api/fixtures?view=card/:series/:match"}
+  ]
+}

@@ -94,12 +94,9 @@ export default function Cricket({ history, view }) {
     const controller = new AbortController();
     async function recent() {
       try {
-        const r = await fetch(
-          (import.meta.env.VITE_API_ORIGIN || "") + "/api/cricket/history",
-          {
-            signal: controller.signal,
-          },
-        );
+        const r = await fetch("/api/cricket/history", {
+          signal: controller.signal,
+        });
         if (r.ok)
           setResults(
             (await r.json()).matches.filter((m) => m.date === today()),
@@ -132,12 +129,9 @@ export default function Cricket({ history, view }) {
     async function update() {
       loading(true);
       try {
-        const r = await fetch(
-          (import.meta.env.VITE_API_ORIGIN || "") + "/api/cricket/" + key,
-          {
-            signal: controller.signal,
-          },
-        );
+        const r = await fetch("/api/cricket/" + key, {
+          signal: controller.signal,
+        });
         if (!r.ok) throw Error();
         const payload = await r.json();
         if (controller.signal.aborted) return;
@@ -601,14 +595,9 @@ function Scorecard({ match: m, history, close, onFinish }) {
     async function update() {
       busy(true);
       try {
-        const response = await fetch(
-          (import.meta.env.VITE_API_ORIGIN || "") +
-            "/api/cricket/card/" +
-            m.card,
-          {
-            signal: controller.signal,
-          },
-        );
+        const response = await fetch("/api/cricket/card/" + m.card, {
+          signal: controller.signal,
+        });
         if (!response.ok) throw Error();
         const result = await response.json();
         if (controller.signal.aborted) return;

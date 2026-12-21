@@ -11,6 +11,8 @@ class GuardTest {
     assertFalse(Ai.abusive("Go India!"));
     assertFalse(Ai.abusive("Go Australia!!"));
     assertTrue(Ai.abusive("Go India! You idiot"));
+    assertTrue(Ai.abusive("You are human garbage"));
+    assertFalse(Ai.abusive("That was a closer contest"));
   }
 
   @Test
