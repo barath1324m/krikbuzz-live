@@ -2,7 +2,7 @@
 
 Home features a stadium scoreboard, team badges and player portraits from the score provider. Use the star on a match to save it on this device. The menu opens live scores, history, saved matches and highlights. Match cards play a local animated recap generated from available stats. Broadcast footage appears only for matched official YouTube clips. The curated fixture IDs in Home.jsx supplement highlight links supplied by the feed. Embeds depend on the publisher's availability and geographic restrictions.
 
-The home screen shows real cricket scores. Open **Match history** to search by team, series, format or venue. Change **Through** to browse an earlier period. Select **Match details** or **Full scorecard** for lineups, batting, bowling, wickets, partnerships, over graphs and recent deliveries. Availability varies by fixture. Real match chat, rankings and predictions use separate rooms for each fixture. Ask the match answers supported questions from the selected innings. The competition simulator remains accessible only through the backend API.
+The home screen shows real cricket scores. Open **Match history** to search by team, series, format or venue. Change **Through** to browse an earlier period. Select **Match details** or **Full scorecard** for lineups, batting, bowling, wickets, partnerships, over graphs and recent deliveries. Availability varies by fixture. Real match chat, rankings and predictions use separate rooms for each fixture. Ask the match answers supported questions from the selected innings. Select Live demo or open /#demo to watch the simulated India vs Australia T20, predict, chat, ask questions and see the live leaderboard. The homepage and historical fixtures keep their original data source.
 
 Real scores come from ESPNcricinfo public listings via a server-side Node 24 adapter. Keep node on the server PATH, including when running the JAR. The Dockerfile includes it. Live updates poll every 31 seconds, and the source may have additional delay. This unofficial integration depends on its page structure and availability. Verify data redistribution permissions or replace the adapter with a licensed feed before public deployment.
 
@@ -18,7 +18,7 @@ Use Java 21+, Maven 3.9+ and Node 24. From PowerShell run
 npm ci
 npm run build
 mvn package
-java -jar target/krikbuzz-1.jar --spring.profiles.active=local --server.port=8181
+java -jar target/krikbuzz-1-exec.jar --spring.profiles.active=local --server.port=8181
 ```
 
 The local profile uses H2 in ./data. For MySQL, create an empty krikbuzz database and grant a dedicated user access only to that database. Set DB_URL, DB_USER and DB_PASSWORD and omit the local profile. Defaults use jdbc:mysql://localhost:3306/krikbuzz and user krikbuzz. Schema setup runs on startup. For frontend development run npm run dev alongside port 8181. Use the packaged build for offline testing.
@@ -41,11 +41,13 @@ Without a key the app uses factual templates, keyword intent matching and a basi
 - With the server running set `$env:BASE='http://localhost:8181'` and run `npm test`. This creates a fan and posts predictions and chat. Use a test database. The socket test expects clocks in sync and no other simulator triggers.
 - `npx playwright test ui.spec.mjs` uses installed Edge and the same BASE to check layouts, scorecard questions, account creation and chat. Use a test database.
 - `npx playwright test scores.spec.mjs` checks live listings and historical search against the 2024 T20 World Cup final. Requires internet access.
-- Wicket alerts require recent delivery coverage, notification permission and an open connected match. Voice questions need browser speech recognition.
+- Real fixture alerts require an open match. Demo alerts use background Web Push with VAPID keys. Voice questions need browser speech recognition.
 
 ## Deploy
 
-Build the Dockerfile on an always-on host with a persistent MySQL database. Supply PORT, database and LLM settings through host secrets. Use TLS, forward WebSocket upgrades on /ws, preserve the public host, disable idle suspension and run one replica. Monitor /api/health and advancing demo sequences. Run the load test against the deployed address before submission. See [architecture](ARCHITECTURE.md) for limitations.
+See [deployment guide](DEPLOY.md) for the split Vercel and Oracle setup, optional two-hub Compose stack and bonus feature checks.
+
+Build the Dockerfile on an always-on host with a persistent MySQL database. Supply PORT, database and LLM settings through host secrets. Use TLS, forward WebSocket upgrades on /ws, preserve the public host, disable idle suspension and run one simulator writer. Monitor /api/health and advancing demo sequences. Run the load test against the deployed address before submission. See [architecture](ARCHITECTURE.md) for limitations.
 
 ## Three-line description
 

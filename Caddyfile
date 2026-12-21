@@ -1,0 +1,10 @@
+{$API_HOST} {
+ handle /ws {
+  reverse_proxy hub1:8090 hub2:8090 {
+   lb_policy round_robin
+  }
+ }
+ handle {
+  reverse_proxy app:8080
+ }
+}

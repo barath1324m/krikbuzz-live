@@ -1,0 +1,34 @@
+services:
+  redis:
+    image: redis:7-alpine
+  bridge: &gateway
+    build:
+      context: .
+      target: gateway
+    depends_on: [redis, app]
+    restart: unless-stopped
+    environment:
+      PUBLISHER: "yes"
+  hub1:
+    <<: *gateway
+    environment:
+      PUBLISHER: "no"
+  hub2:
+    <<: *gateway
+    environment:
+      PUBLISHER: "no"
+  edge:
+    image: caddy:2-alpine
+    depends_on: [hub1, hub2]
+    restart: unless-stopped
+    environment:
+      API_HOST: ${API_HOST:-:8080}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8182:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+volumes:
+  certs:

@@ -20,10 +20,15 @@ services:
     environment:
       DB_URL: jdbc:mysql://db:3306/krikbuzz
       DB_PASSWORD: ${DB_PASSWORD}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-}
+      VAPID_PUBLIC: ${VAPID_PUBLIC:-}
+      VAPID_PRIVATE: ${VAPID_PRIVATE:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-4}
       LLM_KEY: ${LLM_KEY:-}
       LLM_URL: ${LLM_URL:-https://api.openai.com/v1/chat/completions}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
     ports:
-      - "8181:8080"
+      - "127.0.0.1:8181:8080"
 volumes:
   scores:

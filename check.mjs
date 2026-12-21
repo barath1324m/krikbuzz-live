@@ -81,3 +81,11 @@ console.log(
   "ms",
 );
 assert.ok(max < 1000);
+assert.ok(Array.isArray((await api(path + "/leaderboard")).leaderboard));
+assert.match(
+  (await api(path + "/ask", { question: "How many wickets did England lose?" }))
+    .answer,
+  /can.t answer/,
+);
+await api("/api/auth/logout", {}, token);
+await api(path + "/chat", { text: "Signed out" }, token, 401);

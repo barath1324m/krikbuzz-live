@@ -1,0 +1,122 @@
+.demo {
+  padding-block: 20px 60px;
+  overflow-wrap: anywhere;
+}
+.demo .pitch,
+.demo section,
+.demoLink {
+  padding: 20px;
+  border-radius: 18px;
+  margin-bottom: 16px;
+  background: #102131;
+  color: #effaff;
+  border: 1px solid #294258;
+}
+.demo .pitch,
+.demoLink {
+  background:
+    linear-gradient(95deg, #052833 20%, #05283380),
+    url(/ground.png) center 60% / cover;
+}
+.demoLink {
+  display: block;
+  margin-top: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  color: #a0ffe0;
+  padding: 14px 20px;
+}
+.demo .pitch span {
+  float: right;
+  color: #83ffd7;
+}
+.demo h1,
+.demo h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.demo .pitch h2 {
+  font-size: clamp(26px, 5vw, 46px);
+  margin-top: 16px;
+}
+.pitch small {
+  font-size: 55%;
+}
+.arena {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.demo form,
+.dots {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.demo input {
+  min-width: 110px;
+  width: 0;
+  flex: 1;
+  background: #081822;
+  color: white;
+  padding: 10px;
+  border: 1px solid #527186;
+  border-radius: 10px;
+}
+.demo button,
+.dots b {
+  padding: 11px;
+  margin: 2px;
+  background: #7ce4bd;
+  color: #072226;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 700;
+  min-height: 44px;
+}
+.demo button:disabled {
+  background: #aac1ce;
+  cursor: default;
+}
+.demo .scroll {
+  max-height: 420px;
+  overflow: auto;
+  margin-top: 14px;
+}
+.demo p,
+.demo li {
+  margin: 10px 0;
+  line-height: 1.55;
+}
+.demo strong {
+  color: #8cf2d0;
+}
+.demo :focus-visible {
+  outline: 3px solid #ffcf63;
+}
+.demo [role="alert"] {
+  background: #802c31;
+  color: white;
+  padding: 12px;
+  position: sticky;
+  top: 75px;
+  z-index: 3;
+}
+@media (max-width: 740px) {
+  .arena {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .demo section {
+    padding: 14px;
+  }
+  .demo .scroll {
+    max-height: 260px;
+  }
+  .demo .pitch span {
+    float: none;
+    display: block;
+    margin-bottom: 8px;
+  }
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import Demo from "./Demo.jsx";
 import Cricket from "./Cricket.jsx";
 import { Session } from "./MatchRoom.jsx";
 import "./home.css";
@@ -56,11 +57,15 @@ function Router() {
   }
   return (
     <Session.Provider value={{ user, save }}>
-      <Cricket
-        key={hash}
-        history={hash === "#history"}
-        view={hash.slice(1) || "home"}
-      />
+      {hash === "#demo" ? (
+        <Demo />
+      ) : (
+        <Cricket
+          key={hash}
+          history={hash === "#history"}
+          view={hash.slice(1) || "home"}
+        />
+      )}
     </Session.Provider>
   );
 }

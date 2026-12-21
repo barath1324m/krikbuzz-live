@@ -123,6 +123,16 @@ class Accounts {
     return Map.of("token", token, "user", user);
   }
 
+  @PostMapping("/api/auth/logout")
+  Object logout(@RequestHeader("Authorization") String token) {
+    authenticate(db, token);
+    db.update(
+      "delete from sessions where digest=?",
+      digest(token.substring(7))
+    );
+    return Map.of("ok", true);
+  }
+
   record Message(String type, String name, String text, long stamp) {}
 
   @GetMapping("/api/matches/demo/chat")

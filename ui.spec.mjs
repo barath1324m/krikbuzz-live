@@ -4,7 +4,9 @@ test("real match centre and fan features", async ({ page }) => {
   test.setTimeout(120000);
   const base = process.env.BASE || "http://localhost:8181";
   await page.goto(base + "/#demo");
-  await expect(page.getByText("Demo match")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "India vs Australia" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Match history", exact: true }).click();
   await page.getByLabel("Results through").fill("2024-06-29");
   const game = page

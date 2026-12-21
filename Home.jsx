@@ -57,6 +57,7 @@ export function Photo({ path, name = "", player = false }) {
 const nav = [
   ["home", "Home", House],
   ["live", "Live scores", Radio],
+  ["demo", "Live demo", Radio],
   ["history", "Match history", History],
   ["saved", "Saved", Star],
   ["highlights", "Highlights", Clapperboard],
@@ -153,7 +154,10 @@ export function Featured({ matches, open, saved, toggle, busy }) {
     set(null);
     if (!m?.card) return;
     const controller = new AbortController();
-    fetch("/api/cricket/card/" + m.card, { signal: controller.signal })
+    fetch(
+      (import.meta.env.VITE_API_ORIGIN || "") + "/api/cricket/card/" + m.card,
+      { signal: controller.signal },
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (!controller.signal.aborted) set(c);
@@ -356,7 +360,10 @@ function Recap({ match: m }) {
     [elapsed, time] = useState(0);
   useEffect(() => {
     const c = new AbortController();
-    fetch("/api/cricket/card/" + m.card, { signal: c.signal })
+    fetch(
+      (import.meta.env.VITE_API_ORIGIN || "") + "/api/cricket/card/" + m.card,
+      { signal: c.signal },
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then(set)
       .catch(() => {});

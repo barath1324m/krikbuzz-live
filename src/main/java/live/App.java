@@ -139,6 +139,25 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
     });
     state = m;
     broadcast(raw);
+    if (m.wicket) Thread.startVirtualThread(() -> Push.notifyFans(db, m, json));
+    if (m.ended) Thread.startVirtualThread(() -> {
+      var recap = encode(
+        Map.of(
+          "type",
+          "summary",
+          "innings",
+          m.innings,
+          "highlights",
+          Ai.summary(m)
+        )
+      );
+      db.update(
+        "insert into recaps(innings,payload) values(?,?)",
+        m.innings,
+        recap
+      );
+      broadcast(recap);
+    });
     if (m.closed) broadcast(encode(Map.of("type", "board", "data", board())));
     Thread.startVirtualThread(() -> {
       String line = Ai.comment(m);
@@ -151,7 +170,27 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
     });
   }
 
+  @GetMapping("/api/matches/demo/summary")
+  com.fasterxml.jackson.databind.JsonNode summary() throws Exception {
+    return json.readTree(
+      db
+        .queryForList(
+          "select payload from recaps order by innings desc limit 1",
+          String.class
+        )
+        .stream()
+        .findFirst()
+        .orElse("{}")
+    );
+  }
+
   record Pick(int innings, int over, String bucket) {}
+
+  static boolean open(Match m, Pick p) {
+    return m.ended || m.over == 20
+      ? p.innings == m.innings + 1 && p.over == 1
+      : p.innings == m.innings && p.over == m.over + 1;
+  }
 
   @PostMapping("/api/matches/demo/predictions")
   synchronized Object predict(
@@ -162,12 +201,7 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
     if (
       p.bucket == null || !Match.buckets.contains(p.bucket)
     ) throw new ResponseStatusException(BAD_REQUEST);
-    if (
-      p.innings != state.innings ||
-      state.ended ||
-      p.over != state.over + 1 ||
-      p.over > 20
-    ) throw new ResponseStatusException(CONFLICT);
+    if (!open(state, p)) throw new ResponseStatusException(CONFLICT);
     db.update(
       "insert into picks(innings,ov,email,bucket) values(?,?,?,?)",
       p.innings,
@@ -201,7 +235,9 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
   }
 
   public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-    registry.addHandler(this, "/ws");
+    var handler = registry.addHandler(this, "/ws");
+    String origin = System.getenv("FRONTEND_ORIGIN");
+    if (origin != null && !origin.isBlank()) handler.setAllowedOrigins(origin);
   }
 
   record Peer(WebSocketSession session, BlockingQueue<String> queue) {}

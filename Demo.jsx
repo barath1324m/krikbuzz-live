@@ -1,0 +1,373 @@
+import React, { useState, useContext, useEffect, useRef } from "react";
+import { Header, read } from "./Home.jsx";
+import { Session, call } from "./MatchRoom.jsx";
+import "./demo.css";
+const room = "/api/matches/demo/";
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+function remember(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {}
+}
+export default function Demo() {
+  const { user } = useContext(Session),
+    token = user?.token;
+  const [balls, feed] = useState(() => read("demoFeed", [])),
+    [status, setStatus] = useState("Connecting…"),
+    [chat, messages] = useState([]),
+    [board, rank] = useState([]),
+    [answer, respond] = useState(""),
+    [error, warn] = useState(""),
+    [pick, selected] = useState(null),
+    [summary, report] = useState(() => read("demoSummary", null)),
+    [push, setPush] = useState(false),
+    [listening, listen] = useState(false);
+  const m = balls.at(-1),
+    speech = useRef();
+  useEffect(() => {
+    let stopped = false,
+      ws,
+      timer,
+      watch,
+      last = m?.seq || 0;
+    const retry = () => {
+      if (stopped) return;
+      setStatus(navigator.onLine ? "Reconnecting…" : "Offline · saved score");
+      clearTimeout(timer);
+      timer = setTimeout(connect, 1500);
+    };
+    async function connect() {
+      try {
+        const current = (await call("/api/matches")).matches[0].score;
+        if (stopped) return;
+        if (!last || current.seq < last) {
+          last = Math.max(0, current.seq - 40);
+          feed([]);
+        }
+        const url = new URL(
+          "/ws",
+          import.meta.env.VITE_API_ORIGIN || location.origin,
+        );
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        url.searchParams.set("matchId", "demo");
+        url.searchParams.set("since", last);
+        ws = new WebSocket(url);
+        function arm() {
+          clearTimeout(watch);
+          watch = setTimeout(() => ws.close(), 10000);
+        }
+        arm();
+        ws.onclose = () => {
+          clearTimeout(watch);
+          retry();
+        };
+        ws.onopen = () => {
+          arm();
+          setStatus(last >= current.seq ? "Live" : "Catching up…");
+          call(room + "chat")
+            .then((r) =>
+              messages((old) =>
+                [
+                  ...new Map(
+                    [...r.messages, ...old].map((x) => [JSON.stringify(x), x]),
+                  ).values(),
+                ]
+                  .sort((a, b) => a.stamp - b.stamp)
+                  .slice(-50),
+              ),
+            )
+            .catch(() => warn("Chat unavailable"));
+          call(room + "leaderboard")
+            .then((r) => rank(r.leaderboard))
+            .catch(() => warn("Leaderboard unavailable"));
+          call(room + "summary")
+            .then((r) => {
+              if (r.highlights) report(r);
+            })
+            .catch(() => {});
+        };
+        ws.onmessage = ({ data }) => {
+          const b = JSON.parse(data);
+          if (b.type === "ball") {
+            arm();
+            if (b.seq <= last) return;
+            if (b.seq !== last + 1) {
+              ws.close();
+              return;
+            }
+            last = b.seq;
+            feed((old) => [...old, b].slice(-200));
+            if (b.ended) report(b);
+            if (last >= current.seq) setStatus("Live");
+          }
+          if (b.type === "chat") messages((old) => [...old, b].slice(-50));
+          if (b.type === "board") rank(b.data.leaderboard);
+          if (b.type === "summary") report(b);
+          if (b.type === "commentary")
+            feed((old) =>
+              old.map((x) =>
+                x.seq === b.seq ? { ...x, commentary: b.commentary } : x,
+              ),
+            );
+        };
+      } catch {
+        retry();
+      }
+    }
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(watch);
+      ws?.close();
+      speech.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    if (balls.length) remember("demoFeed", balls);
+  }, [balls]);
+  useEffect(() => {
+    if (summary) remember("demoSummary", summary);
+  }, [summary]);
+  useEffect(() => {
+    if (navigator.serviceWorker)
+      navigator.serviceWorker.ready
+        .then((r) => r.pushManager?.getSubscription())
+        .then((s) => setPush(!!s))
+        .catch(() => {});
+  }, []);
+  const next =
+    m &&
+    (m.ended || m.over === 20
+      ? { innings: m.innings + 1, over: 1 }
+      : { innings: m.innings, over: m.over + 1 });
+  const key = next && [user?.user.email, next.innings, next.over].join("/");
+  const choice =
+    pick && pick.key === key ? pick.bucket : read("demoPick/" + key, null);
+  async function run(fn) {
+    warn("");
+    try {
+      await fn();
+    } catch (e) {
+      warn(e.message);
+    }
+  }
+  function ask(question) {
+    run(async () => {
+      respond("Checking the scorecard…");
+      try {
+        respond((await call(room + "ask", { question })).answer);
+      } catch (e) {
+        respond("");
+        throw e;
+      }
+    });
+  }
+  function mic() {
+    run(() => {
+      const s = (speech.current = new Speech());
+      s.lang = "en-IN";
+      s.onresult = (e) => ask(e.results[0][0].transcript);
+      s.onerror = () => warn("Voice unavailable. Type your question instead.");
+      s.onend = () => listen(false);
+      s.start();
+      listen(true);
+    });
+  }
+  async function alerts() {
+    if (!navigator.serviceWorker || !window.PushManager)
+      throw Error("Push requires a supported browser on HTTPS.");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      await sub.unsubscribe();
+      setPush(false);
+      return;
+    }
+    const { publicKey } = await call(room + "push");
+    if (!publicKey)
+      throw Error("The server needs Web Push keys to send alerts.");
+    if ((await Notification.requestPermission()) !== "granted")
+      throw Error("Allow notifications in your browser settings.");
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: publicKey,
+    });
+    try {
+      await call(room + "push", sub.toJSON(), token);
+      setPush(true);
+    } catch (e) {
+      await sub.unsubscribe();
+      throw e;
+    }
+  }
+  return (
+    <>
+      <Header view="demo" />
+      <main className="wrap demo">
+        <div className="pitch">
+          <span role="status">{status}</span>
+          <h1>India vs Australia</h1>T20 · Live demo
+          {m && (
+            <>
+              <h2 aria-live="polite" data-seq={m.seq}>
+                {m.innings % 2 ? "IND" : "AUS"} {m.score}/{m.wickets}{" "}
+                <small>({m.overs} ov)</small>
+              </h2>
+              <p>
+                Run rate {m.runRate} ·{" "}
+                {m.target ? "Target " + m.target : "First innings"} · Ball #
+                {m.seq}
+              </p>
+              <div className="dots">
+                {balls
+                  .filter((x) => x.innings === m.innings && x.over === m.over)
+                  .map((x) => (
+                    <b key={x.seq}>{x.wide ? "Wd" : x.wicket ? "W" : x.runs}</b>
+                  ))}
+              </div>
+            </>
+          )}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!token && <p>Sign in to predict, chat and enable wicket alerts.</p>}
+        <div className="arena">
+          <div>
+            <section>
+              <h2>Ask the match</h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  ask(e.target.question.value);
+                }}
+              >
+                <input
+                  required
+                  maxLength={240}
+                  name="question"
+                  aria-label="Question"
+                  placeholder="Who is the top scorer?"
+                />
+                <button>Ask</button>
+                {Speech && (
+                  <button type="button" onClick={mic} disabled={listening}>
+                    {listening ? "Listening…" : "Voice"}
+                  </button>
+                )}
+              </form>
+              <p role="status">{answer}</p>
+            </section>
+            <section>
+              <h2>Ball by ball</h2>
+              <button disabled={!token && !push} onClick={() => run(alerts)}>
+                {push ? "Disable" : "Enable"} wicket alerts
+              </button>
+              {!m && <p>Waiting for the first delivery…</p>}
+              <div className="scroll" tabIndex={0} aria-label="Deliveries">
+                {balls
+                  .slice()
+                  .reverse()
+                  .map((x) => (
+                    <p data-ball={x.seq} key={x.seq}>
+                      <strong>
+                        {x.overs} · {x.score}/{x.wickets}
+                      </strong>{" "}
+                      {x.commentary}
+                    </p>
+                  ))}
+              </div>
+            </section>
+            {summary && (
+              <section>
+                <h2>Innings {summary.innings} recap</h2>
+                {summary.highlights.map((x) => (
+                  <p key={x}>{x}</p>
+                ))}
+              </section>
+            )}
+          </div>
+          <div>
+            {next && (
+              <section>
+                <h2>Predict over {next.over}</h2>
+                <p>
+                  Innings {next.innings} · 10 points for a hit, 3 for the
+                  adjacent bucket.
+                </p>
+                {["0-5", "6-10", "11+"].map((bucket) => (
+                  <button
+                    key={bucket}
+                    disabled={!token || !!choice || status !== "Live"}
+                    onClick={() =>
+                      run(async () => {
+                        await call(
+                          room + "predictions",
+                          { ...next, bucket },
+                          token,
+                        );
+                        selected({ key, bucket });
+                        remember("demoPick/" + key, bucket);
+                      })
+                    }
+                  >
+                    {bucket}
+                  </button>
+                ))}
+                {choice && <p role="status">Your pick · {choice}</p>}
+              </section>
+            )}
+            <section>
+              <h2>Fan chat</h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const input = e.target.message;
+                  run(async () => {
+                    await call(room + "chat", { text: input.value }, token);
+                    input.value = "";
+                  });
+                }}
+              >
+                <input
+                  required
+                  disabled={!token}
+                  name="message"
+                  aria-label="Message"
+                  maxLength={300}
+                  placeholder="Join the conversation"
+                />
+                <button disabled={!token}>Send</button>
+              </form>
+              <div className="scroll" role="log" tabIndex={0}>
+                {!chat.length
+                  ? "No messages yet."
+                  : chat
+                      .slice()
+                      .reverse()
+                      .map((x, i) => (
+                        <p key={x.stamp + "-" + i}>
+                          <strong>{x.name}</strong> {x.text}
+                        </p>
+                      ))}
+              </div>
+            </section>
+            <section>
+              <h2>Leaderboard</h2>
+              {board.length ? (
+                <ol>
+                  {board.map((x, i) => (
+                    <li key={i}>
+                      {x.name} · {x.points} pts
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                "Scores appear after an over ends."
+              )}
+            </section>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}

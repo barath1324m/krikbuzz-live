@@ -3,6 +3,7 @@ target/
 dist/
 *.log
 .env*
+.vercel/
 data/
 *.local
 .idea/

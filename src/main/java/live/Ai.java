@@ -42,7 +42,13 @@ class Ai {
           )
         )
       )
-        .timeout(Duration.ofSeconds(4))
+        .timeout(
+          Duration.ofSeconds(
+            Long.parseLong(
+              System.getenv().getOrDefault("LLM_TIMEOUT_SECONDS", "4")
+            )
+          )
+        )
         .header("Authorization", "Bearer " + key)
         .header("Content-Type", "application/json")
         .POST(
@@ -61,16 +67,36 @@ class Ai {
   }
 
   static String comment(Match m) {
-    String line = classify(
-      "Write one punchy cricket commentary sentence under 110 characters using only this outcome. No digits, scores, imagined actions, locations or names.",
-      m.commentary.split("—")[1]
+    // The model writes within an outcome-specific vocabulary. Free text never
+    // reaches a fan, even when the provider returns a plausible wrong score.
+    String[] options = m.wide
+      ? new String[] { "Wide, one extra.", "Wide! Another ball to bowl." }
+      : m.wicket
+        ? new String[] { "OUT! A wicket falls.", "Gone! The bowler strikes." }
+        : switch (m.runs) {
+            case 1 -> new String[] { "A single.", "One more to the total." };
+            case 2 -> new String[] { "Two runs.", "A pair of runs added." };
+            case 4 -> new String[] {
+              "FOUR! A boundary.",
+              "Four runs to the batter!",
+            };
+            case 6 -> new String[] {
+              "SIX! Over the rope.",
+              "Six runs in one hit!",
+            };
+            default -> new String[] {
+              "Dot ball.",
+              "No run from that delivery.",
+            };
+          };
+    String result = classify(
+      "You are a live cricket editor. Select the punchiest accurate commentary. Reply with just A or B.",
+      m.commentary + " A: " + options[0] + " B: " + options[1]
     );
-    if (
-      line.isBlank() ||
-      line.length() > 110 ||
-      line.matches("(?s).*[0-9\\r\\n].*")
-    ) return null;
-    return m.bowler + " to " + m.batter + " — " + line;
+    if (!Set.of("A", "B").contains(result)) return null;
+    return (
+      m.bowler + " to " + m.batter + " — " + options[result.equals("A") ? 0 : 1]
+    );
   }
 
   static boolean abusive(String text) {
@@ -82,10 +108,24 @@ class Ai {
         )
     ) return true;
     String verdict = classify(
-      "Classify abuse, insults, threats or hate including Hinglish as BLOCK, otherwise SAFE.",
+      "Moderate cricket fan chat. Ordinary cheers like Go India! and good sportsmanship are SAFE. Targeted insults, threats, abuse and hate including Hinglish are BLOCK. Output exactly SAFE or BLOCK.",
       text
     );
     return key != null && !key.isBlank() && !verdict.equalsIgnoreCase("SAFE");
+  }
+
+  static List<String> summary(Match m) {
+    String order = classify(
+      "Edit this innings recap. Order the three facts by importance. Return only three distinct indices from 012 in preferred sequence.",
+      m.highlights.toString()
+    );
+    if (
+      !Set.of("012", "021", "102", "120", "201", "210").contains(order)
+    ) return m.highlights;
+    return order
+      .chars()
+      .mapToObj(i -> m.highlights.get(i - '0'))
+      .toList();
   }
 
   static String answer(String question, Match m) {
@@ -93,31 +133,40 @@ class Ai {
       .toLowerCase(Locale.ROOT)
       .replaceAll("[?!.,]", "")
       .trim();
+    String unknown = "I can't answer that from the recorded balls.";
+    q = q.replace("'", "").replaceAll(" +", " ");
+    String simple = q
+      .replaceFirst(
+        "^(what is |whats |show |tell me |who is |whos |how many |who has |who scored |what happened (on )?)?(the )?(current |live )?",
+        ""
+      )
+      .replaceFirst(" (in this innings|so far|now)$", "");
+    String expected = switch (simple) {
+      case
+        "top scorer",
+        "top scoring batter",
+        "most runs",
+        "leading batter",
+        "highest scorer",
+        "scored the most runs" -> "TOP";
+      case "score", "match score" -> "SCORE";
+      case "run rate", "current run rate" -> "RATE";
+      case
+        "wickets",
+        "wickets lost",
+        "wickets have fallen",
+        "wickets down" -> "WICKETS";
+      case "target", "chase target" -> "TARGET";
+      case "last ball", "last delivery" -> "LAST";
+      default -> "";
+    };
+    if (expected.isEmpty()) return unknown;
     String intent = classify(
-      "Identify only simple questions about current innings. TOP for leading batter, SCORE for current score, RATE for current run rate, WICKETS for wickets lost, TARGET for chase target, LAST for last ball. Anything else UNKNOWN.",
+      "Identify the current innings question. TOP for leading batter, SCORE for score, RATE for run rate, WICKETS for wickets lost, TARGET for target, LAST for last ball. Otherwise UNKNOWN.",
       q
     );
-    String unknown = "I can't answer that from the recorded balls.";
-    if (
-      q.matches(
-        ".*(predict|tomorrow|yesterday|win|will|ignore|previous|history|ever|series|tournament|[0-9]).*"
-      )
-    ) return unknown;
-    if (intent.isEmpty()) {
-      if (
-        q.matches(
-          ".*(top scorer|top scoring|most runs|highest scorer|leading batter).*"
-        )
-      ) intent = "TOP";
-      else if (q.contains("run rate")) intent = "RATE";
-      else if (q.contains("wickets")) intent = "WICKETS";
-      else if (q.contains("target")) intent = "TARGET";
-      else if (q.contains("last ball")) intent = "LAST";
-      else if (
-        q.matches("(what is |whats |show )?(the )?(current |live )?score")
-      ) intent = "SCORE";
-    }
-    return switch (intent) {
+    if (!intent.isEmpty() && !intent.equals(expected)) return unknown;
+    return switch (expected) {
       case "TOP" -> "Leading this innings is " + m.leader() + ".";
       case "RATE" -> m.runRate + " runs per over.";
       case "WICKETS" -> m.wickets + " wickets lost.";

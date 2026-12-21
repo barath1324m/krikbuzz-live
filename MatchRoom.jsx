@@ -2,8 +2,8 @@ import React, { useState, useEffect, useContext, useRef } from "react";
 import { Mic, Volume2, Bell, Send, X } from "lucide-react";
 export const Session = React.createContext(null);
 
-async function call(url, data, token) {
-  const r = await fetch(url, {
+export async function call(url, data, token) {
+  const r = await fetch((import.meta.env.VITE_API_ORIGIN || "") + url, {
     method: data ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
@@ -46,6 +46,7 @@ export function Account() {
             <h2>{user.user.name}</h2>
             <button
               onClick={() => {
+                call("/api/auth/logout", {}, user.token).catch(() => {});
                 save(null);
                 dialog.current.close();
               }}
