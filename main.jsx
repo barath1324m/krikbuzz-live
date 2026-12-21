@@ -3,12 +3,43 @@ import { createRoot } from "react-dom/client";
 import "./style.css";
 import Cricket from "./Cricket.jsx";
 import { Session } from "./MatchRoom.jsx";
+import "./home.css";
+
+class Recovery extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <main className="wrap recovery">
+        <h1>Krikbuzz Live</h1>
+        <p>We couldn't load this view.</p>
+        <button
+          className="primary"
+          onClick={() => {
+            location.hash = "home";
+            location.reload();
+          }}
+        >
+          Reload home
+        </button>
+      </main>
+    ) : (
+      this.props.children
+    );
+  }
+}
 
 function Router() {
   const [hash, route] = useState(location.hash);
-  const [user, login] = useState(() =>
-    JSON.parse(localStorage.getItem("login") || "null"),
-  );
+  const [user, login] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("login") || "null");
+    } catch {
+      return null;
+    }
+  });
   useEffect(() => {
     const change = () => {
       route(location.hash);
@@ -19,14 +50,24 @@ function Router() {
   }, []);
   function save(value) {
     login(value);
-    localStorage.setItem("login", JSON.stringify(value));
+    try {
+      localStorage.setItem("login", JSON.stringify(value));
+    } catch {}
   }
   return (
     <Session.Provider value={{ user, save }}>
-      <Cricket key={hash} history={hash === "#history"} />
+      <Cricket
+        key={hash}
+        history={hash === "#history"}
+        view={hash.slice(1) || "home"}
+      />
     </Session.Provider>
   );
 }
-createRoot(document.getElementById("root")).render(<Router />);
+createRoot(document.getElementById("root")).render(
+  <Recovery>
+    <Router />
+  </Recovery>,
+);
 if ("serviceWorker" in navigator && import.meta.env.PROD)
   navigator.serviceWorker.register("/sw.js");

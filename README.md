@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+Home features a stadium scoreboard, team badges and player portraits from the score provider. Use the star on a match to save it on this device. The menu opens live scores, history, saved matches and highlights. Match cards play a local animated recap generated from available stats. Broadcast footage appears only for matched official YouTube clips. The curated fixture IDs in Home.jsx supplement highlight links supplied by the feed. Embeds depend on the publisher's availability and geographic restrictions.
+
 The home screen shows real cricket scores. Open **Match history** to search by team, series, format or venue. Change **Through** to browse an earlier period. Select **Match details** or **Full scorecard** for lineups, batting, bowling, wickets, partnerships, over graphs and recent deliveries. Availability varies by fixture. Real match chat, rankings and predictions use separate rooms for each fixture. Ask the match answers supported questions from the selected innings. The competition simulator remains accessible only through the backend API.
 
 Real scores come from ESPNcricinfo public listings via a server-side Node 24 adapter. Keep node on the server PATH, including when running the JAR. The Dockerfile includes it. Live updates poll every 31 seconds, and the source may have additional delay. This unofficial integration depends on its page structure and availability. Verify data redistribution permissions or replace the adapter with a licensed feed before public deployment.

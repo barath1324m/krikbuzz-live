@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim AS web
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY index.html main.jsx Cricket.jsx MatchRoom.jsx fixtures.css style.css vite.config.mjs ./
+COPY index.html main.jsx Cricket.jsx MatchRoom.jsx Home.jsx fixtures.css style.css home.css vite.config.mjs ./
 COPY public public
 RUN npm run build
 FROM maven:3.9-eclipse-temurin-21 AS build

@@ -29,7 +29,7 @@ test("real feed, results, date and team filter", async ({ page }) => {
     expect(page.url()).toBe(before);
     await page.keyboard.press("Escape");
   }
-  await page.getByText("Match history", { exact: true }).click();
+  await page.getByRole("link", { name: "Match history", exact: true }).click();
   await expect(page.locator(".fixture").first()).toBeVisible({
     timeout: 30000,
   });

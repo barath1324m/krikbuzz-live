@@ -54,7 +54,11 @@ async function load(date) {
         .filter((p) => !p.isWithdrawn)
         .map((p) => {
           players.set(p.player.id, name(p.player));
-          return [name(p.player), p.playerRoleType];
+          return [
+            name(p.player),
+            p.playerRoleType,
+            p.player.headshotImageUrl || p.player.imageUrl,
+          ];
         }),
     }));
     let recent = [];
@@ -188,6 +192,7 @@ async function load(date) {
     .map((m) => ({
       id: m.objectId,
       title: m.title,
+      highlights: m.highlightsUrl || null,
       series: m.series.name,
       format: m.format,
       date: (date ? m.endDate : m.startDate)?.slice(0, 10),
@@ -195,6 +200,7 @@ async function load(date) {
       ...matchStatus(m),
       updated: m.generatedAt,
       teams: m.teams.map((t) => ({
+        logo: t.team.imageUrl || t.team.image?.url,
         name: t.team.longName || t.team.name,
         short: t.team.abbreviation,
         score: t.score,

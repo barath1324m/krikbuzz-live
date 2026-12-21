@@ -1,21 +1,16 @@
 import React, { useState, useEffect } from "react";
 import {
-  Radio,
-  CalendarDays,
-  Search,
-  ChevronRight,
-  X,
-  RefreshCw,
-  History,
-} from "lucide-react";
-import {
-  Account,
-  Alerts,
-  BallFeed,
-  FanPanel,
-  rate,
-  outcome,
-} from "./MatchRoom.jsx";
+  Header,
+  Photo,
+  Featured,
+  Save,
+  Classics,
+  Media,
+  read,
+} from "./Home.jsx";
+const Pictures = React.createContext({});
+import { CalendarDays, Search, ChevronRight, X, RefreshCw } from "lucide-react";
+import { Alerts, BallFeed, FanPanel, rate, outcome } from "./MatchRoom.jsx";
 
 const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(
@@ -28,7 +23,7 @@ const dateLabel = (d) =>
     year: "numeric",
     timeZone: "Asia/Kolkata",
   });
-function Card({ match: m, history, open }) {
+function Card({ match: m, history, open, saved, toggle }) {
   return (
     <section className="fixture panel">
       <div className="row meta">
@@ -51,12 +46,13 @@ function Card({ match: m, history, open }) {
         {history && dateLabel(m.date)}
         <div className="grow" />
         {m.title}
+        <Save match={m} saved={saved} toggle={toggle} />
       </div>
       <h3>{m.series}</h3>
       <small>{m.venue}</small>
       {m.teams.map((t) => (
         <div className="row teamLine" key={t.name}>
-          <b>{t.short || t.name.slice(0, 3)}</b>
+          <Photo path={t.logo} name={t.name} />
           <strong>{t.name}</strong>
           <div className="grow" />
           <div>
@@ -74,11 +70,22 @@ function Card({ match: m, history, open }) {
         {m.finished ? "Full scorecard" : "Match details"}{" "}
         <ChevronRight size={15} />
       </button>
+      <Media match={m} />
     </section>
   );
 }
 
-export default function Cricket({ history }) {
+export default function Cricket({ history, view }) {
+  const [saved, favorite] = useState(() => read("savedMatches", {}));
+  function toggle(m) {
+    const next = { ...saved };
+    if (next[m.id]) delete next[m.id];
+    else next[m.id] = m;
+    favorite(next);
+    try {
+      localStorage.setItem("savedMatches", JSON.stringify(next));
+    } catch {}
+  }
   const [selected, open] = useState(null);
   const [results, setResults] = useState([]);
   const [confirmed, confirm] = useState({});
@@ -116,9 +123,7 @@ export default function Cricket({ history }) {
   useEffect(() => {
     const controller = new AbortController();
     let timer;
-    const cached = JSON.parse(
-      localStorage.getItem("cricket3:" + key) || "null",
-    );
+    const cached = read("cricket4:" + key, null);
     set(cached);
     error(false);
     async function update() {
@@ -134,7 +139,7 @@ export default function Cricket({ history }) {
         error(false);
         if (!day)
           try {
-            localStorage.setItem("cricket3:" + key, JSON.stringify(payload));
+            localStorage.setItem("cricket4:" + key, JSON.stringify(payload));
           } catch {}
       } catch {
         if (!controller.signal.aborted) error(true);
@@ -153,7 +158,34 @@ export default function Cricket({ history }) {
   }, [key, retry]);
   const byId = new Map((data?.matches || []).map((m) => [m.id, m]));
   for (const m of results) if (m.date === today()) byId.set(m.id, m);
-  const matches = [...byId.values()]
+  useEffect(() => {
+    if (!Object.keys(saved).length) return;
+    const next = { ...saved };
+    let changed = false;
+    for (const m of [...(data?.matches || []), ...results]) {
+      const old = next[m.id];
+      if (!old || (old.finished && !m.finished)) continue;
+      if (
+        old.status !== m.status ||
+        old.finished !== m.finished ||
+        JSON.stringify(old.teams) !== JSON.stringify(m.teams)
+      ) {
+        next[m.id] = m;
+        changed = true;
+      }
+    }
+    if (changed) {
+      favorite(next);
+      try {
+        localStorage.setItem("savedMatches", JSON.stringify(next));
+      } catch {}
+    }
+  }, [results, data]);
+  const matches = (
+    view === "saved"
+      ? Object.values(saved).map((m) => byId.get(m.id) || m)
+      : [...byId.values()]
+  )
     .map((m) =>
       confirmed[m.id] && !m.finished
         ? { ...m, finished: true, status: confirmed[m.id] }
@@ -171,6 +203,8 @@ export default function Cricket({ history }) {
     );
   const rows = matches.filter(
     (m) =>
+      (view !== "live" || !m.finished) &&
+      (view !== "highlights" || m.finished) &&
       (!format || m.format === format) &&
       [m.series, m.venue, m.title, ...m.teams.flatMap((t) => [t.name, t.short])]
         .join(" ")
@@ -179,29 +213,27 @@ export default function Cricket({ history }) {
   );
   return (
     <>
-      <header>
-        <div className="wrap row">
-          <strong className="brand">
-            <img src="/ball.svg" alt="" />
-            Krik<span>buzz</span>
-          </strong>
-          <div className="grow" />
-          <Account />
-        </div>
-      </header>
+      <Header view={view} />
       <main className="wrap listing">
-        <div className="row switches">
-          <a href="#live" aria-current={!history ? "page" : undefined}>
-            <Radio size={18} />
-            Live scores
-          </a>
-          <a href="#history" aria-current={history ? "page" : undefined}>
-            <History size={18} />
-            Match history
-          </a>
-        </div>
+        {view === "home" && (
+          <Featured
+            matches={matches}
+            open={open}
+            saved={saved}
+            toggle={toggle}
+            busy={busy}
+          />
+        )}
+        {view === "highlights" && <Classics />}
         <div className="row">
-          <h1>{history ? "Match results" : "Today’s cricket"}</h1>
+          <h1>
+            {{
+              history: "Match results",
+              live: "Live scores",
+              saved: "Saved matches",
+              highlights: "Today’s recaps",
+            }[view] || "Today’s cricket"}
+          </h1>
           <div className="grow" />
           <button
             disabled={busy}
@@ -230,7 +262,7 @@ export default function Cricket({ history }) {
             <Search size={18} />
             <input
               type="search"
-              placeholder="Team, tournament or venue"
+              placeholder="Search matches"
               aria-label="Search matches"
               value={query}
               onChange={(e) => search(e.target.value)}
@@ -284,17 +316,28 @@ export default function Cricket({ history }) {
         )}
         {data && !rows.length && (
           <p className="panel empty">
-            {matches.length
-              ? "No matches for those filters."
-              : history
-                ? "No results in this period."
-                : "No matches live right now."}{" "}
+            {view === "saved" && !matches.length
+              ? "Star a match on Home to save it here."
+              : view === "live" && !matches.some((m) => !m.finished)
+                ? "No matches live right now."
+                : matches.length
+                  ? "No matches for those filters."
+                  : history
+                    ? "No results in this period."
+                    : "No matches live right now."}{" "}
             <a href="#history">{!history && "View recent results"}</a>
           </p>
         )}
         <div className="fixtures">
           {rows.map((m) => (
-            <Card key={m.id} match={m} history={history} open={open} />
+            <Card
+              key={m.id}
+              match={m}
+              history={history}
+              open={open}
+              saved={!!saved[m.id]}
+              toggle={toggle}
+            />
           ))}
         </div>
         {history && matches.length > 0 && (
@@ -311,7 +354,11 @@ export default function Cricket({ history }) {
             Earlier results
           </button>
         )}
-        <p>Scores may be delayed.</p>
+        {view === "home" && <Classics />}
+        <p>
+          Scores may be delayed. Saved matches show the last known score when
+          offline.
+        </p>
         {selected && (
           <Scorecard
             match={matches.find((m) => m.id === selected.id) || selected}
@@ -332,8 +379,9 @@ function Squads({ card }) {
         <div key={k}>
           <h3>{s.team}</h3>
           <small>{s.type === "PLAYING" ? "Playing XI" : s.type}</small>
-          {s.players.map(([name, role], n) => (
+          {s.players.map(([name, role, photo], n) => (
             <p key={n}>
+              <Photo path={photo} name={name} player />
               {name} <b>{role === "P" ? "" : role}</b>
             </p>
           ))}
@@ -491,6 +539,7 @@ function Overview({ i, card, dnb, recent, current }) {
   );
 }
 function Stats({ labels, rows, bat = false }) {
+  const pictures = React.useContext(Pictures);
   return (
     <table>
       <thead>
@@ -505,6 +554,14 @@ function Stats({ labels, rows, bat = false }) {
           <tr key={n}>
             {labels.map((label, k) => (
               <td key={label}>
+                {k === 0 &&
+                  pictures[row[k]?.toString().replace(/ \*$/, "")] && (
+                    <Photo
+                      player
+                      name={row[k]}
+                      path={pictures[row[k].replace(/ \*$/, "")]}
+                    />
+                  )}
                 {row[k] ?? "–"}
                 {bat && k === 0 && <small>{row[6]}</small>}
               </td>
@@ -556,7 +613,7 @@ function Scorecard({ match: m, history, close, onFinish }) {
           timer = setTimeout(update, 31000);
       } catch {
         if (!controller.signal.aborted) {
-          const stored = JSON.parse(localStorage.getItem("lastCard") || "null");
+          const stored = read("lastCard", null);
           if (stored?.path === m.card) set((old) => old || stored.result);
           error(true);
           timer = setTimeout(update, 31000);
@@ -609,187 +666,200 @@ function Scorecard({ match: m, history, close, onFinish }) {
           <X />
         </button>
       </div>
-      <div className="sheetBody">
-        <small>
-          {m.venue} · {dateLabel(m.date)}
-        </small>
-        <div className="summary" aria-live="polite">
-          {(card?.scores?.some((t) => t.score) ? card.scores : m.teams).map(
-            (t) => (
-              <div key={t.name}>
-                <small>{t.short || t.name}</small>
-                <strong>{t.score || "–"}</strong>
-                <small>{t.detail}</small>
-              </div>
-            ),
-          )}
-        </div>
-        <h3>
-          {m.finished || card?.finished
-            ? "Match over"
-            : card?.status || m.status}
-        </h3>
-        {(m.finished || card?.finished) &&
-          !/^match over$/i.test(m.finished ? m.status : card.status) && (
-            <p>{m.finished ? m.status : card.status}</p>
-          )}
-        <p>
-          {card?.toss && "Toss won by " + card.toss}
-          {card?.player && " · Player of the match: " + card.player}
-        </p>
-        {card && (
+      <Pictures.Provider
+        value={Object.fromEntries(
+          (card?.squads || []).flatMap((s) =>
+            s.players.map(([name, role, path]) => [name, path]),
+          ),
+        )}
+      >
+        <div className="sheetBody">
           <small>
-            Checked {new Date(card.checked).toLocaleTimeString("en-IN")}
-            {!history && !m.finished && !card.finished
-              ? " · Updates every 31s"
-              : ""}
+            {m.venue} · {dateLabel(m.date)}
           </small>
-        )}
-        {failed && (
-          <p role="alert">
-            Detailed scores unavailable. Retrying automatically.
+          <div className="summary" aria-live="polite">
+            {(card?.scores?.some((t) => t.score) ? card.scores : m.teams).map(
+              (t) => (
+                <div key={t.name}>
+                  <small>{t.short || t.name}</small>
+                  <Photo
+                    path={m.teams.find((v) => v.name === t.name)?.logo}
+                    name={t.name}
+                  />
+                  <strong>{t.score || "–"}</strong>
+                  <small>{t.detail}</small>
+                </div>
+              ),
+            )}
+          </div>
+          <h3>
+            {m.finished || card?.finished
+              ? "Match over"
+              : card?.status || m.status}
+          </h3>
+          {(m.finished || card?.finished) &&
+            !/^match over$/i.test(m.finished ? m.status : card.status) && (
+              <p>{m.finished ? m.status : card.status}</p>
+            )}
+          <p>
+            {card?.toss && "Toss won by " + card.toss}
+            {card?.player && " · Player of the match: " + card.player}
           </p>
-        )}
-        {!card && loading && <p role="status">Loading innings…</p>}
-        {card && !innings.length && (
-          <p>Innings details have not been published yet.</p>
-        )}
-        <div className="innings">
-          {innings.map((v, k) => (
-            <button
-              key={k}
-              aria-pressed={active === k}
-              onClick={() => select(k)}
-            >
-              {v.short || v.team} · {v.runs}/{v.wickets}
-            </button>
-          ))}
-        </div>
-        {card && (
-          <>
-            <div className="matchTabs">
-              {[
-                running ? "Live" : "Overview",
-                "Scorecard",
-                "Commentary",
-                "Overs",
-                "Partnerships",
-                "Graphs",
-                "Squads",
-                "Predictions",
-                "Fan chat",
-                "Ask the match",
-              ].map((t) => (
-                <button
-                  key={t}
-                  aria-pressed={
-                    tab === t || (tab === "Live" && t === "Overview")
-                  }
-                  onClick={() => show(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            {["Fan chat", "Ask the match", "Predictions"].includes(tab) ? (
-              <FanPanel
-                key={tab + active}
-                path={m.card}
-                card={card}
-                tab={tab}
-                i={i}
-              />
-            ) : tab === "Squads" ? (
-              <Squads card={card} />
-            ) : !i && !["Live", "Overview"].includes(tab) ? (
-              <p>{tab} will appear once the provider reports innings data.</p>
-            ) : !i ? (
-              <Squads card={card} />
-            ) : tab === "Live" || tab === "Overview" ? (
-              <Overview
-                i={i}
-                card={card}
-                dnb={dnb}
-                recent={recent}
-                current={current}
-              />
-            ) : tab === "Graphs" ? (
-              <Graph i={i} />
-            ) : tab === "Commentary" ? (
-              <BallFeed balls={recent} />
-            ) : (
-              <>
-                <h3>
-                  {i.team} · {i.overs} ov{" "}
-                  {i.target > 0 && " · Target " + i.target}
-                </h3>
-                {tab === "Scorecard" ? (
-                  <>
-                    {i.bat.length ? (
-                      <Stats
-                        labels={["Batting", "R", "B", "4s", "6s", "SR"]}
-                        rows={i.bat.filter((b) => b[6] !== "DNB")}
-                        bat
-                      />
-                    ) : (
-                      <p>Batting figures unavailable.</p>
-                    )}
-                    <p>
-                      Extras <b>{i.extras ?? "–"}</b> · b {i.byes} · lb{" "}
-                      {i.legbyes} · wd {i.wides} · nb {i.noballs} · p{" "}
-                      {i.penalties}
-                    </p>
-                    {!!dnb.length && (
+          {card && (
+            <small>
+              Checked {new Date(card.checked).toLocaleTimeString("en-IN")}
+              {!history && !m.finished && !card.finished
+                ? " · Updates every 31s"
+                : ""}
+            </small>
+          )}
+          {failed && (
+            <p role="alert">
+              Detailed scores unavailable. Retrying automatically.
+            </p>
+          )}
+          {!card && loading && <p role="status">Loading innings…</p>}
+          {card && !innings.length && (
+            <p>Innings details have not been published yet.</p>
+          )}
+          <div className="innings">
+            {innings.map((v, k) => (
+              <button
+                key={k}
+                aria-pressed={active === k}
+                onClick={() => select(k)}
+              >
+                {v.short || v.team} · {v.runs}/{v.wickets}
+              </button>
+            ))}
+          </div>
+          {card && (
+            <>
+              <div className="matchTabs">
+                {[
+                  running ? "Live" : "Overview",
+                  "Scorecard",
+                  "Commentary",
+                  "Overs",
+                  "Partnerships",
+                  "Graphs",
+                  "Squads",
+                  "Predictions",
+                  "Fan chat",
+                  "Ask the match",
+                ].map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={
+                      tab === t || (tab === "Live" && t === "Overview")
+                    }
+                    onClick={() => show(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {["Fan chat", "Ask the match", "Predictions"].includes(tab) ? (
+                <FanPanel
+                  key={tab + active}
+                  path={m.card}
+                  card={card}
+                  tab={tab}
+                  i={i}
+                />
+              ) : tab === "Squads" ? (
+                <Squads card={card} />
+              ) : !i && !["Live", "Overview"].includes(tab) ? (
+                <p>{tab} will appear once the provider reports innings data.</p>
+              ) : !i ? (
+                <Squads card={card} />
+              ) : tab === "Live" || tab === "Overview" ? (
+                <Overview
+                  i={i}
+                  card={card}
+                  dnb={dnb}
+                  recent={recent}
+                  current={current}
+                />
+              ) : tab === "Graphs" ? (
+                <Graph i={i} />
+              ) : tab === "Commentary" ? (
+                <BallFeed balls={recent} />
+              ) : (
+                <>
+                  <h3>
+                    {i.team} · {i.overs} ov{" "}
+                    {i.target > 0 && " · Target " + i.target}
+                  </h3>
+                  {tab === "Scorecard" ? (
+                    <>
+                      {i.bat.length ? (
+                        <Stats
+                          labels={["Batting", "R", "B", "4s", "6s", "SR"]}
+                          rows={i.bat.filter((b) => b[6] !== "DNB")}
+                          bat
+                        />
+                      ) : (
+                        <p>Batting figures unavailable.</p>
+                      )}
                       <p>
-                        {current ? "Yet to bat" : "Did not bat"} ·{" "}
-                        {dnb.join(", ")}
+                        Extras <b>{i.extras ?? "–"}</b> · b {i.byes} · lb{" "}
+                        {i.legbyes} · wd {i.wides} · nb {i.noballs} · p{" "}
+                        {i.penalties}
                       </p>
-                    )}
-                    {i.bowl.length ? (
+                      {!!dnb.length && (
+                        <p>
+                          {current ? "Yet to bat" : "Did not bat"} ·{" "}
+                          {dnb.join(", ")}
+                        </p>
+                      )}
+                      {i.bowl.length ? (
+                        <Stats
+                          labels={["Bowling", "O", "M", "R", "W", "Econ"]}
+                          rows={i.bowl}
+                        />
+                      ) : (
+                        <p>Bowling figures unavailable.</p>
+                      )}
+                      {!!i.falls.length && (
+                        <Stats
+                          labels={["Fall of wickets", "Runs", "Wkt", "Ov"]}
+                          rows={i.falls}
+                        />
+                      )}
+                    </>
+                  ) : tab === "Partnerships" ? (
+                    i.partnerships.length ? (
                       <Stats
-                        labels={["Bowling", "O", "M", "R", "W", "Econ"]}
-                        rows={i.bowl}
+                        labels={["Batter", "Partner", "R", "B"]}
+                        rows={i.partnerships}
                       />
                     ) : (
-                      <p>Bowling figures unavailable.</p>
-                    )}
-                    {!!i.falls.length && (
-                      <Stats
-                        labels={["Fall of wickets", "Runs", "Wkt", "Ov"]}
-                        rows={i.falls}
-                      />
-                    )}
-                  </>
-                ) : tab === "Partnerships" ? (
-                  i.partnerships.length ? (
+                      <p>Partnerships unavailable.</p>
+                    )
+                  ) : i.oversLog.length ? (
                     <Stats
-                      labels={["Batter", "Partner", "R", "B"]}
-                      rows={i.partnerships}
+                      labels={["Over", "Runs", "Wkts", "Score"]}
+                      rows={i.oversLog
+                        .slice()
+                        .reverse()
+                        .map(([o, r, w, total, lost]) => [
+                          o,
+                          r,
+                          w,
+                          total + "/" + lost,
+                        ])}
                     />
                   ) : (
-                    <p>Partnerships unavailable.</p>
-                  )
-                ) : i.oversLog.length ? (
-                  <Stats
-                    labels={["Over", "Runs", "Wkts", "Score"]}
-                    rows={i.oversLog
-                      .slice()
-                      .reverse()
-                      .map(([o, r, w, total, lost]) => [
-                        o,
-                        r,
-                        w,
-                        total + "/" + lost,
-                      ])}
-                  />
-                ) : (
-                  <p>Over breakdown unavailable.</p>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </div>
+                    <p>Over breakdown unavailable.</p>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          <Media match={m} />
+        </div>
+      </Pictures.Provider>
     </dialog>
   );
 }

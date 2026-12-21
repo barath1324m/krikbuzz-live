@@ -5,7 +5,7 @@ test("real match centre and fan features", async ({ page }) => {
   const base = process.env.BASE || "http://localhost:8181";
   await page.goto(base + "/#demo");
   await expect(page.getByText("Demo match")).toHaveCount(0);
-  await page.getByText("Match history", { exact: true }).click();
+  await page.getByRole("link", { name: "Match history", exact: true }).click();
   await page.getByLabel("Results through").fill("2024-06-29");
   const game = page
     .locator(".fixture")
