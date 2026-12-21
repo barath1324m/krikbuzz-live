@@ -91,7 +91,7 @@ export default function Cricket({ history, view }) {
   const [results, setResults] = useState([]);
   const [confirmed, confirm] = useState({});
   useEffect(() => {
-    if (history) return;
+    if (history || import.meta.env.VITE_API_ORIGIN) return;
     const controller = new AbortController();
     async function recent() {
       try {
@@ -132,14 +132,21 @@ export default function Cricket({ history, view }) {
       try {
         const options = { signal: controller.signal };
         let r;
-        if (!history)
+        if (!history || (!day && import.meta.env.VITE_API_ORIGIN))
           r = await fetch(
             (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
             options,
           ).catch(() => null);
         if (!r?.ok) r = await fetch("/api/cricket/" + key, options);
+        if (!r.ok && history && day)
+          r = await fetch(
+            (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
+            options,
+          );
         if (!r.ok) throw Error();
         const payload = await r.json();
+        if (history && payload.source === "CricketData")
+          payload.matches = payload.matches.filter((m) => m.finished);
         if (controller.signal.aborted) return;
         set(payload);
         error(false);
@@ -258,6 +265,9 @@ export default function Cricket({ history, view }) {
         </div>
         <p role="status">
           {data?.source || "ESPNcricinfo"}{" "}
+          {history &&
+            data?.source === "CricketData" &&
+            " · Recent results only"}
           {data &&
             " · Checked " + new Date(data.checked).toLocaleString("en-IN")}
           {!history &&
