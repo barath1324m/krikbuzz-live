@@ -1,0 +1,265 @@
+package live;
+
+import static org.springframework.http.HttpStatus.*;
+
+import com.fasterxml.jackson.databind.*;
+import jakarta.annotation.PostConstruct;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.boot.*;
+import org.springframework.boot.autoconfigure.*;
+import org.springframework.jdbc.core.*;
+import org.springframework.scheduling.annotation.*;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.socket.*;
+import org.springframework.web.socket.config.annotation.*;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+import org.springframework.web.util.UriComponentsBuilder;
+
+@SpringBootApplication
+@EnableScheduling
+@EnableWebSocket
+@RestController
+public class App extends TextWebSocketHandler implements WebSocketConfigurer {
+
+  public static void main(String[] args) {
+    SpringApplication.run(App.class, args);
+  }
+
+  final JdbcTemplate db;
+  final ObjectMapper json;
+  final TransactionTemplate tx;
+  final Set<Peer> peers = ConcurrentHashMap.newKeySet();
+  Match state;
+
+  App(JdbcTemplate db, ObjectMapper json, TransactionTemplate tx) {
+    this.db = db;
+    this.json = json;
+    this.tx = tx;
+  }
+
+  String encode(Object o) {
+    try {
+      return json.writeValueAsString(o);
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  Match decode(String s) {
+    try {
+      return json.readValue(s, Match.class);
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  @PostConstruct
+  void start() {
+    state = db
+      .query("select payload from balls order by seq desc limit 1", (rs, i) ->
+        decode(rs.getString(1))
+      )
+      .stream()
+      .findFirst()
+      .orElseGet(Match::new);
+    if (state.seq == 0) deliver();
+  }
+
+  @GetMapping("/api/health")
+  Object health() {
+    return Map.of("status", "ok");
+  }
+
+  @GetMapping("/api/matches")
+  synchronized Object matches() {
+    return Map.of(
+      "matches",
+      List.of(
+        Map.of(
+          "id",
+          "demo",
+          "teams",
+          List.of("India", "Australia"),
+          "status",
+          "live",
+          "score",
+          state
+        )
+      )
+    );
+  }
+
+  @GetMapping("/api/matches/demo/balls")
+  Object balls(@RequestParam(defaultValue = "0") long since) {
+    return Map.of("balls", history(since, Long.MAX_VALUE));
+  }
+
+  List<Match> history(long since, long end) {
+    return db.query(
+      "select payload,commentary from balls where seq>? and seq<=? order by seq",
+      (r, i) -> {
+        Match m = decode(r.getString(1));
+        if (r.getString(2) != null) m.commentary = r.getString(2);
+        return m;
+      },
+      since,
+      end
+    );
+  }
+
+  @GetMapping("/api/matches/demo/leaderboard")
+  Object board() {
+    return Map.of(
+      "leaderboard",
+      db.query(
+        "select nickname,sum(points) as pts from picks join fans using(email) where points is not null group by fans.email,nickname order by pts desc,nickname limit 50",
+        (r, i) -> Map.of("name", r.getString(1), "points", r.getLong(2))
+      )
+    );
+  }
+
+  @Scheduled(initialDelay = 2400, fixedRate = 2400)
+  public synchronized void deliver() {
+    Match m = decode(encode(state));
+    m.tick();
+    String raw = encode(m);
+    tx.executeWithoutResult(t -> {
+      db.update("insert into balls(seq,payload) values(?,?)", m.seq, raw);
+      if (m.closed) for (String b : Match.buckets)
+        db.update(
+          "update picks set points=? where innings=? and ov=? and bucket=?",
+          Match.points(b, m.overRuns),
+          m.innings,
+          m.over,
+          b
+        );
+    });
+    state = m;
+    broadcast(raw);
+    if (m.closed) broadcast(encode(Map.of("type", "board", "data", board())));
+    Thread.startVirtualThread(() -> {
+      String line = Ai.comment(m);
+      if (line != null) {
+        db.update("update balls set commentary=? where seq=?", line, m.seq);
+        broadcast(
+          encode(Map.of("type", "commentary", "seq", m.seq, "commentary", line))
+        );
+      }
+    });
+  }
+
+  record Pick(int innings, int over, String bucket) {}
+
+  @PostMapping("/api/matches/demo/predictions")
+  synchronized Object predict(
+    @RequestHeader(value = "Authorization", defaultValue = "") String token,
+    @RequestBody Pick p
+  ) {
+    var fan = Accounts.authenticate(db, token);
+    if (
+      p.bucket == null || !Match.buckets.contains(p.bucket)
+    ) throw new ResponseStatusException(BAD_REQUEST);
+    if (
+      p.innings != state.innings ||
+      state.ended ||
+      p.over != state.over + 1 ||
+      p.over > 20
+    ) throw new ResponseStatusException(CONFLICT);
+    db.update(
+      "insert into picks(innings,ov,email,bucket) values(?,?,?,?)",
+      p.innings,
+      p.over,
+      fan.email(),
+      p.bucket
+    );
+    return p;
+  }
+
+  @PostMapping("/api/matches/demo/simulate")
+  Object simulate(
+    @RequestHeader(value = "Authorization", defaultValue = "") String token
+  ) {
+    if (
+      !Accounts.authenticate(db, token).role().equals("admin")
+    ) throw new ResponseStatusException(FORBIDDEN);
+    deliver();
+    return matches();
+  }
+
+  @PostMapping("/api/matches/demo/ask")
+  Object ask(@RequestBody Map<String, String> body) {
+    String q = Accounts.field(body, "question", 240);
+    Match m = historyLatest();
+    return Map.of("answer", Ai.answer(q, m), "seq", m.seq);
+  }
+
+  synchronized Match historyLatest() {
+    return state;
+  }
+
+  public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+    registry.addHandler(this, "/ws");
+  }
+
+  record Peer(WebSocketSession session, BlockingQueue<String> queue) {}
+
+  void broadcast(String raw) {
+    for (Peer p : peers)
+      if (!p.queue.offer(raw)) {
+        peers.remove(p);
+        Thread.startVirtualThread(() -> close(p.session));
+      }
+  }
+
+  void close(WebSocketSession s) {
+    try {
+      s.close();
+    } catch (Exception ignored) {}
+  }
+
+  @Override
+  public void afterConnectionEstablished(WebSocketSession s) {
+    var params = UriComponentsBuilder.fromUri(s.getUri())
+      .build()
+      .getQueryParams();
+    if (!"demo".equals(params.getFirst("matchId"))) {
+      close(s);
+      return;
+    }
+    long from = Long.parseLong(
+      Optional.ofNullable(params.getFirst("since")).orElse("0")
+    );
+    Peer p = new Peer(s, new ArrayBlockingQueue<>(512));
+    long cutoff;
+    synchronized (this) {
+      cutoff = state.seq;
+      peers.add(p);
+    }
+    Thread.startVirtualThread(() -> {
+      try {
+        for (
+          long i = Math.max(0, from);
+          i < cutoff && s.isOpen();
+          i += 256
+        ) for (Match b : history(i, Math.min(i + 256, cutoff)))
+          s.sendMessage(new TextMessage(encode(b)));
+        while (s.isOpen()) {
+          String msg = p.queue.poll(15, TimeUnit.SECONDS);
+          s.sendMessage(msg == null ? new PingMessage() : new TextMessage(msg));
+        }
+      } catch (Exception ignored) {
+      } finally {
+        peers.remove(p);
+        close(s);
+      }
+    });
+  }
+
+  @Override
+  public void afterConnectionClosed(WebSocketSession s, CloseStatus status) {
+    peers.removeIf(p -> p.session == s);
+  }
+}
