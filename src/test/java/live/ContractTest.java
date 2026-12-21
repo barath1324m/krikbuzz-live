@@ -57,5 +57,11 @@ class ContractTest {
     restored.start();
     assertEquals(app.state.seq, restored.state.seq);
     assertEquals(app.state.score, restored.state.score);
+    app.deliver();
+    restored.deliver();
+    assertEquals(app.state.seq, restored.state.seq);
+    assertEquals(app.state.stamp, restored.state.stamp);
+    restored.deliver();
+    assertEquals(app.state.seq + 1, restored.state.seq);
   }
 }

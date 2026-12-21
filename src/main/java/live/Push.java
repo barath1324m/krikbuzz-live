@@ -14,25 +14,54 @@ class Push implements WebMvcConfigurer {
 
   final JdbcTemplate db;
 
-  static volatile Map<String,String> identity = System.getenv();
+  static volatile Map<String, String> identity = System.getenv();
 
   Push(JdbcTemplate db) throws Exception {
     this.db = db;
-    if (!enabled() && "render".equals(System.getenv("SPRING_PROFILES_ACTIVE"))) {
-      var generator = new ProcessBuilder("node","-e",
-        "console.log(JSON.stringify(require('web-push').generateVAPIDKeys()))").start();
+    if (
+      !enabled() && "render".equals(System.getenv("SPRING_PROFILES_ACTIVE"))
+    ) {
+      var generator = new ProcessBuilder(
+        "node",
+        "-e",
+        "console.log(JSON.stringify(require('web-push').generateVAPIDKeys()))"
+      ).start();
       var keys = new ObjectMapper().readTree(generator.getInputStream());
-      if (generator.waitFor()!=0) throw new IOException("Web Push initialization failed");
-      db.update("insert into push_identity values(1,?,?) on conflict(id) do nothing",
-        keys.get("publicKey").asText(),keys.get("privateKey").asText());
-      identity=db.queryForObject("select pub,secret from push_identity where id=1",
-        (rs,i)->Map.of("VAPID_PUBLIC",rs.getString(1),"VAPID_PRIVATE",rs.getString(2),
-          "VAPID_SUBJECT",System.getenv("FRONTEND_ORIGIN")));
+      if (generator.waitFor() != 0) throw new IOException(
+        "Web Push initialization failed"
+      );
+      db.update(
+        "insert into push_identity values(1,?,?) on conflict(id) do nothing",
+        keys.get("publicKey").asText(),
+        keys.get("privateKey").asText()
+      );
+      identity = db.queryForObject(
+        "select pub,secret from push_identity where id=1",
+        (rs, i) ->
+          Map.of(
+            "VAPID_PUBLIC",
+            rs.getString(1),
+            "VAPID_PRIVATE",
+            rs.getString(2),
+            "VAPID_SUBJECT",
+            frontendOrigin()
+          )
+      );
     }
   }
 
-  public void addCorsMappings(CorsRegistry r) {
+  static String frontendOrigin() {
+    // Older Blueprint instances retain the manually entered value after sync.
     String origin = System.getenv("FRONTEND_ORIGIN");
+    if (
+      "render".equals(System.getenv("SPRING_PROFILES_ACTIVE")) &&
+      "https://krikbuzz-live.vercel.app".equals(origin)
+    ) return "https://krikbuzz-live-six.vercel.app";
+    return origin;
+  }
+
+  public void addCorsMappings(CorsRegistry r) {
+    String origin = frontendOrigin();
     if (origin != null && !origin.isBlank()) r.addMapping("/api/**")
       .allowedOrigins(origin)
       .allowedMethods("GET", "POST");
@@ -84,11 +113,12 @@ class Push implements WebMvcConfigurer {
     );
     if (rows.isEmpty()) return;
     try {
-      var worker = new ProcessBuilder("node", "notify.cjs")
-        .redirectError(ProcessBuilder.Redirect.INHERIT);
-      for(String k:List.of("VAPID_PRIVATE","VAPID_PUBLIC","VAPID_SUBJECT"))
-        worker.environment().put(k,identity.get(k));
-      var proc=worker.start();
+      var worker = new ProcessBuilder("node", "notify.cjs").redirectError(
+        ProcessBuilder.Redirect.INHERIT
+      );
+      for (String k : List.of("VAPID_PRIVATE", "VAPID_PUBLIC", "VAPID_SUBJECT"))
+        worker.environment().put(k, identity.get(k));
+      var proc = worker.start();
       try (var out = proc.getOutputStream()) {
         json.writeValue(
           out,

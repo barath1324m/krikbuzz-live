@@ -126,17 +126,32 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
     Match m = decode(encode(state));
     m.tick();
     String raw = encode(m);
-    tx.executeWithoutResult(t -> {
-      db.update("insert into balls(seq,payload) values(?,?)", m.seq, raw);
-      if (m.closed) for (String b : Match.buckets)
-        db.update(
-          "update picks set points=? where innings=? and ov=? and bucket=?",
-          Match.points(b, m.overRuns),
-          m.innings,
-          m.over,
-          b
+    try {
+      tx.executeWithoutResult(t -> {
+        db.update("insert into balls(seq,payload) values(?,?)", m.seq, raw);
+        if (m.closed) for (String b : Match.buckets)
+          db.update(
+            "update picks set points=? where innings=? and ov=? and bucket=?",
+            Match.points(b, m.overRuns),
+            m.innings,
+            m.over,
+            b
+          );
+      });
+    } catch (org.springframework.dao.DuplicateKeyException conflict) {
+      // During a rolling deploy the previous JVM may have committed first.
+      // This transaction has rolled back, including any prediction awards.
+      var missed = history(state.seq, Long.MAX_VALUE);
+      if (missed.isEmpty()) throw conflict;
+      for (Match committed : missed) {
+        state = committed;
+        broadcast(encode(committed));
+        if (committed.closed) broadcast(
+          encode(Map.of("type", "board", "data", board()))
         );
-    });
+      }
+      return;
+    }
     state = m;
     broadcast(raw);
     if (m.wicket) Thread.startVirtualThread(() -> Push.notifyFans(db, m, json));
@@ -236,7 +251,7 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
 
   public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
     var handler = registry.addHandler(this, "/ws");
-    String origin = System.getenv("FRONTEND_ORIGIN");
+    String origin = Push.frontendOrigin();
     if (origin != null && !origin.isBlank()) handler.setAllowedOrigins(origin);
   }
 
