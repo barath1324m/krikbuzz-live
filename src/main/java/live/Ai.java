@@ -100,6 +100,8 @@ class Ai {
   }
 
   static boolean abusive(String text) {
+    // Only complete, pre-reviewed cheers bypass the remote classifier.
+    if (text.matches("(?i)(go (india|australia)|well played|great shot|good game)[!.]{0,3}")) return false;
     if (
       text
         .toLowerCase(Locale.ROOT)

@@ -7,6 +7,13 @@ import org.junit.jupiter.api.Test;
 class GuardTest {
 
   @Test
+  void cheerScope() {
+    assertFalse(Ai.abusive("Go India!"));
+    assertFalse(Ai.abusive("Go Australia!!"));
+    assertTrue(Ai.abusive("Go India! You idiot"));
+  }
+
+  @Test
   void scope() {
     Match m = new Match();
     m.play(4);
