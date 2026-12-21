@@ -145,8 +145,17 @@ export default function Cricket({ history, view }) {
           );
         if (!r.ok) throw Error();
         const payload = await r.json();
-        if (history && payload.source === "CricketData")
-          payload.matches = payload.matches.filter((m) => m.finished);
+        if (history && payload.source === "CricketData") {
+          const archive = await fetch("/cards/index.json", options)
+            .then((r) => r.json())
+            .catch(() => ({}));
+          const merged = new Map(
+            payload.matches.filter((m) => m.finished).map((m) => [m.id, m]),
+          );
+          for (const game of Object.values(archive))
+            if (!merged.has(game.id)) merged.set(game.id, game);
+          payload.matches = [...merged.values()];
+        }
         if (controller.signal.aborted) return;
         set(payload);
         error(false);
@@ -272,7 +281,7 @@ export default function Cricket({ history, view }) {
             " · Checked " + new Date(data.checked).toLocaleString("en-IN")}
           {!history &&
             (data?.source
-              ? " · Delayed feed · 15-minute cache"
+              ? " · Delayed feed · 30-minute cache"
               : " · Refreshes every 31s")}
         </p>
         {failed && (
@@ -384,48 +393,19 @@ export default function Cricket({ history, view }) {
           Scores may be delayed. Saved matches show the last known score when
           offline.
         </p>
-        {selected?.source === "CricketData" ? (
-          <Summary
-            match={byId.get(selected.id) || selected}
+        {selected && (
+          <Scorecard
+            match={matches.find((m) => m.id === selected.id) || selected}
+            onFinish={confirm}
+            history={history}
             close={() => open(null)}
           />
-        ) : (
-          selected && (
-            <Scorecard
-              match={matches.find((m) => m.id === selected.id) || selected}
-              onFinish={confirm}
-              history={history}
-              close={() => open(null)}
-            />
-          )
         )}
       </main>
     </>
   );
 }
 import "./fixtures.css";
-function Summary({ match: m, close }) {
-  const ref = React.useRef();
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-  return (
-    <dialog ref={ref} onClose={close} aria-label="Match summary">
-      <button onClick={close}>Close</button>
-      <h2>{m.series}</h2>
-      <p>
-        {m.venue} · {m.date}
-      </p>
-      {m.teams.map((t) => (
-        <h3 key={t.name}>
-          {t.name} {t.score || "Yet to bat"}
-        </h3>
-      ))}
-      <p>{m.status}</p>
-      <small>CricketData · Delayed scores</small>
-    </dialog>
-  );
-}
 function Squads({ card }) {
   return card.squads.length ? (
     <div className="squads">
@@ -629,6 +609,8 @@ function Stats({ labels, rows, bat = false }) {
 
 function Scorecard({ match: m, history, close, onFinish }) {
   const dialog = React.useRef(null);
+  const provider = m.source === "CricketData";
+  const path = provider ? "cricketdata/" + m.id : m.card;
   const [card, set] = useState(null),
     [failed, error] = useState(false),
     [loading, busy] = useState(true),
@@ -644,17 +626,22 @@ function Scorecard({ match: m, history, close, onFinish }) {
     async function update() {
       busy(true);
       try {
-        const response = await fetch("/api/cricket/card/" + m.card, {
-          signal: controller.signal,
-        });
+        const options = { signal: controller.signal };
+        let response = await fetch(
+          provider ? "/cards/" + m.id + ".json" : "/api/cricket/card/" + m.card,
+          options,
+        );
+        if (provider && !response.ok)
+          response = await fetch(
+            (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores/" + m.id,
+            options,
+          );
         if (!response.ok) throw Error();
         const result = await response.json();
+        if (provider && result.fixture !== m.id) throw Error("Wrong fixture");
         if (controller.signal.aborted) return;
         try {
-          localStorage.setItem(
-            "lastCard",
-            JSON.stringify({ path: m.card, result }),
-          );
+          localStorage.setItem("lastCard", JSON.stringify({ path, result }));
         } catch {}
         set(result);
         if (result.finished && !m.finished)
@@ -668,9 +655,9 @@ function Scorecard({ match: m, history, close, onFinish }) {
       } catch {
         if (!controller.signal.aborted) {
           const stored = read("lastCard", null);
-          if (stored?.path === m.card) set((old) => old || stored.result);
+          if (stored?.path === path) set((old) => old || stored.result);
           error(true);
-          timer = setTimeout(update, 31000);
+          if (!provider) timer = setTimeout(update, 31000);
         }
       } finally {
         if (!controller.signal.aborted) busy(false);
@@ -681,7 +668,7 @@ function Scorecard({ match: m, history, close, onFinish }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [m.card, m.finished, retry, history]);
+  }, [path, m.finished, retry, history]);
   const innings = card?.innings || [];
   const active = index ?? (history ? 0 : innings.length - 1);
   const i = innings[active];
@@ -761,7 +748,8 @@ function Scorecard({ match: m, history, close, onFinish }) {
           </p>
           {card && (
             <small>
-              Checked {new Date(card.checked).toLocaleTimeString("en-IN")}
+              {card.source && card.source + " · "}Checked{" "}
+              {new Date(card.checked).toLocaleString("en-IN")}
               {!history && !m.finished && !card.finished
                 ? " · Updates every 31s"
                 : ""}
@@ -769,7 +757,9 @@ function Scorecard({ match: m, history, close, onFinish }) {
           )}
           {failed && (
             <p role="alert">
-              Detailed scores unavailable. Retrying automatically.
+              {provider
+                ? "Player figures are unavailable for this match. Use Refresh scorecard to try again."
+                : "Detailed scores unavailable. Retrying automatically."}
             </p>
           )}
           {!card && loading && <p role="status">Loading innings…</p>}
@@ -801,17 +791,22 @@ function Scorecard({ match: m, history, close, onFinish }) {
                   "Predictions",
                   "Fan chat",
                   "Ask the match",
-                ].map((t) => (
-                  <button
-                    key={t}
-                    aria-pressed={
-                      tab === t || (tab === "Live" && t === "Overview")
-                    }
-                    onClick={() => show(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
+                ]
+                  .filter(
+                    (t) =>
+                      !provider || !["Predictions", "Fan chat"].includes(t),
+                  )
+                  .map((t) => (
+                    <button
+                      key={t}
+                      aria-pressed={
+                        tab === t || (tab === "Live" && t === "Overview")
+                      }
+                      onClick={() => show(t)}
+                    >
+                      {t}
+                    </button>
+                  ))}
               </div>
               {["Fan chat", "Ask the match", "Predictions"].includes(tab) ? (
                 <FanPanel
@@ -857,9 +852,14 @@ function Scorecard({ match: m, history, close, onFinish }) {
                         <p>Batting figures unavailable.</p>
                       )}
                       <p>
-                        Extras <b>{i.extras ?? "–"}</b> · b {i.byes} · lb{" "}
-                        {i.legbyes} · wd {i.wides} · nb {i.noballs} · p{" "}
-                        {i.penalties}
+                        Extras <b>{i.extras ?? "–"}</b>
+                        {i.byes != null && (
+                          <>
+                            {" "}
+                            · b {i.byes} · lb {i.legbyes} · wd {i.wides} · nb{" "}
+                            {i.noballs} · p {i.penalties}
+                          </>
+                        )}
                       </p>
                       {!!dnb.length && (
                         <p>
