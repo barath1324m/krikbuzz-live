@@ -113,7 +113,12 @@ class Ai {
       "Moderate cricket fan chat. Ordinary cheers like Go India! and good sportsmanship are SAFE. Targeted insults, threats, abuse and hate including Hinglish are BLOCK. Output exactly SAFE or BLOCK.",
       text
     );
-    return key != null && !key.isBlank() && !verdict.equalsIgnoreCase("SAFE");
+    if (key == null || key.isBlank()) return false;
+    if (!Set.of("SAFE","BLOCK").contains(verdict.toUpperCase(Locale.ROOT))) {
+      throw new org.springframework.web.server.ResponseStatusException(
+        org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Moderation unavailable");
+    }
+    return verdict.equalsIgnoreCase("BLOCK");
   }
 
   static List<String> summary(Match m) {

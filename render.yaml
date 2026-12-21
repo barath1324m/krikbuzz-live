@@ -1,0 +1,39 @@
+databases:
+  - name: krikbuzz-data
+    plan: free
+    region: singapore
+    ipAllowList: []
+services:
+  - type: web
+    name: krikbuzz-live-api
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xmx230m -XX:ActiveProcessorCount=2"
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: PGHOST
+        fromDatabase:
+          name: krikbuzz-data
+          property: host
+      - key: PGPORT
+        fromDatabase:
+          name: krikbuzz-data
+          property: port
+      - key: PGDATABASE
+        fromDatabase:
+          name: krikbuzz-data
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: krikbuzz-data
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: krikbuzz-data
+          property: password

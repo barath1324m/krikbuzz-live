@@ -53,7 +53,9 @@ class Push implements WebMvcConfigurer {
       !data.path("keys").path("p256dh").asText().matches("[a-zA-Z0-9_-]{87}")
     ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     db.update(
-      "insert into subscriptions values(?,?,?) on duplicate key update payload=values(payload)",
+      "render".equals(System.getenv("SPRING_PROFILES_ACTIVE"))
+        ? "insert into subscriptions values(?,?,?) on conflict(digest) do update set payload=excluded.payload"
+        : "insert into subscriptions values(?,?,?) on duplicate key update payload=values(payload)",
       Accounts.digest(url),
       fan.email(),
       data.toString()
