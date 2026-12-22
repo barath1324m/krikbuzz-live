@@ -2,6 +2,7 @@ import React, { useState, useContext, useEffect, useRef } from "react";
 import { Header, read } from "./Home.jsx";
 import { Session, call } from "./MatchRoom.jsx";
 import "./demo.css";
+import { Fan } from "./Fan.jsx";
 import { Stadium, Awards, Turning, line } from "./Stadium.jsx";
 const room = "/api/matches/demo/";
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -23,7 +24,8 @@ export default function Demo({ embedded = false }) {
     [summary, report] = useState(() => read("demoSummary", null)),
     [push, setPush] = useState(false),
     [listening, listen] = useState(false);
-  const [lang, language] = useState("en"),
+  const { prefs } = useContext(Fan);
+  const [lang, language] = useState(prefs.lang),
     [pulse, measure] = useState(() => read("pulse", null)),
     [delay, lag] = useState(null),
     [recovered, count] = useState(0);
@@ -379,6 +381,19 @@ export default function Demo({ embedded = false }) {
       throw e;
     }
   }
+  useEffect(() => {
+    if (embedded) return;
+    for (const [key, selector] of [
+      ["askFocus", "#ask input"],
+      ["wicketFocus", "#wicketControl"],
+    ])
+      if (sessionStorage.getItem(key)) {
+        sessionStorage.removeItem(key);
+        const el = document.querySelector(selector);
+        el?.scrollIntoView({ block: "center" });
+        el?.focus();
+      }
+  }, []);
   const Container = embedded ? "section" : "main";
   return (
     <>
@@ -396,6 +411,8 @@ export default function Demo({ embedded = false }) {
               recovered,
               chat,
               embedded,
+              choice,
+              next,
             }}
             disconnect={() => cut.current?.()}
           />
@@ -444,7 +461,11 @@ export default function Demo({ embedded = false }) {
             </section>
             <section>
               <h2>Ball by ball</h2>
-              <button disabled={!token && !push} onClick={() => run(alerts)}>
+              <button
+                id="wicketControl"
+                disabled={!token && !push}
+                onClick={() => run(alerts)}
+              >
                 {push ? "Disable" : "Enable"} wicket alerts
               </button>
               {!m && <p>Waiting for the first delivery…</p>}

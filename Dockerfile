@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim AS web
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY Ground.jsx Stadium.jsx Demo.jsx demo.css index.html main.jsx Cricket.jsx MatchRoom.jsx Home.jsx fixtures.css style.css home.css vite.config.mjs ./
+COPY Fan.jsx fan.css Ground.jsx Stadium.jsx Demo.jsx demo.css index.html main.jsx Cricket.jsx MatchRoom.jsx Home.jsx fixtures.css style.css home.css vite.config.mjs ./
 COPY public public
 RUN npm run build
 FROM node:24-bookworm-slim AS gateway

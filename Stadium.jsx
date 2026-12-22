@@ -11,6 +11,7 @@ import {
   Rewind,
   Trophy,
 } from "lucide-react";
+import { MatchDay } from "./Fan.jsx";
 import { call } from "./MatchRoom.jsx";
 const root = "/api/matches/demo/";
 const languages = {
@@ -301,6 +302,8 @@ export function Stadium({
   disconnect,
   chat,
   embedded,
+  choice,
+  next,
 }) {
   const live = balls.at(-1),
     [snapshot, freeze] = useState(null),
@@ -397,6 +400,27 @@ export function Stadium({
     first = stream.find((x) => x.innings === b.innings - 1 && x.ended);
   return (
     <>
+      <MatchDay
+        game={{ ...live, id: "demo" }}
+        text={
+          "Krikbuzz demo · " +
+          team(b) +
+          " " +
+          b.score +
+          "/" +
+          b.wickets +
+          " (" +
+          b.overs +
+          " ov)"
+        }
+        extra={
+          <button
+            onClick={() => document.getElementById("play")?.scrollIntoView()}
+          >
+            Predict
+          </button>
+        }
+      />
       <div className="mini" id="live">
         <i />
         {status} · {team(live)} {live.score}/{live.wickets} ({live.overs}){" "}
@@ -480,7 +504,21 @@ export function Stadium({
             ))}
           </div>
         )}
-        <p>{line(b, lang)}</p>
+        <p key={"line" + b.seq} className="ticker">
+          {line(b, lang)}
+        </p>
+        {next && !snapshot && (
+          <div className="pickClock">
+            {choice
+              ? "Locked in · " + choice
+              : "Predict over " +
+                next.over +
+                " · " +
+                (live.closed
+                  ? "Locks next delivery"
+                  : 6 - (live.legal % 6) + " legal balls to over end")}
+          </div>
+        )}
         {flash && !snapshot && (
           <div
             className={

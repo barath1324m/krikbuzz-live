@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Download, Clock, CalendarPlus } from "lucide-react";
 import { call } from "./MatchRoom.jsx";
+import { MatchDay, Fan } from "./Fan.jsx";
 import { cheer } from "./Stadium.jsx";
 
 const india = { timeZone: "Asia/Kolkata" };
@@ -196,8 +197,9 @@ function estimate(b, i) {
     ),
   );
 }
-export function Ground({ m, i, card, stream, path }) {
-  const [lang, language] = useState("en"),
+export function Ground({ m, i, card, stream, path, ask }) {
+  const { prefs } = React.useContext(Fan);
+  const [lang, language] = useState(prefs.lang),
     [voice, speak] = useState(false),
     [sound, audio] = useState(false),
     [buzz, vibrate] = useState(false),
@@ -216,6 +218,14 @@ export function Ground({ m, i, card, stream, path }) {
     last = useRef(null);
   const deliveries = card.recent
     .filter((x) => x.innings === i.number && x.score != null)
+    .map((x) =>
+      x.legal == null
+        ? x
+        : {
+            ...x,
+            over: Math.floor(x.legal / i.perOver) + "." + (x.legal % i.perOver),
+          },
+    )
     .reverse();
   const overs = i.oversLog.map(
     ([over, runs, lost, score, wickets, complete]) => ({
@@ -349,6 +359,7 @@ export function Ground({ m, i, card, stream, path }) {
   }, [b.score, b.wickets, b.over]);
   return (
     <div className="demo ground">
+      <MatchDay game={m} text={m.series + " · " + line} onAsk={ask} />
       <div className={"pitch " + (motion ? "motion" : "")}>
         <div className="between">
           <div className="eyebrow">
@@ -435,7 +446,7 @@ export function Ground({ m, i, card, stream, path }) {
         >
           Listen
         </button>
-        {!card.finished && (
+        {!card.finished && prefs.notifications && (
           <button
             aria-pressed={alert}
             onClick={async () => {

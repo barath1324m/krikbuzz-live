@@ -74,7 +74,19 @@ class Stadium {
       Integer.class,
       email
     );
+    var rank = hub.db.queryForObject(
+      """
+      select coalesce(max(place),0) from (select email, rank() over(order by sum(points) desc) as place
+      from picks where points is not null group by email) results where email=?
+      """,
+      Integer.class,
+      email
+    );
     return Map.of(
+      "rank",
+      rank,
+      "attempts",
+      picks.size(),
       "best",
       best,
       "streak",

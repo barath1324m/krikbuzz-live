@@ -5,6 +5,8 @@ import Demo from "./Demo.jsx";
 import Cricket from "./Cricket.jsx";
 import { Session } from "./MatchRoom.jsx";
 import "./home.css";
+import { Frame } from "./Fan.jsx";
+import "./fan.css";
 
 class Recovery extends React.Component {
   state = { failed: false };
@@ -57,15 +59,17 @@ function Router() {
   }
   return (
     <Session.Provider value={{ user, save }}>
-      {hash === "#demo" ? (
-        <Demo />
-      ) : (
-        <Cricket
-          key={hash}
-          history={hash === "#history"}
-          view={hash.slice(1) || "home"}
-        />
-      )}
+      <Frame view={hash.slice(1) || "home"}>
+        {hash === "#demo" ? (
+          <Demo />
+        ) : (
+          <Cricket
+            key={hash}
+            history={hash === "#history"}
+            view={hash.slice(1) || "home"}
+          />
+        )}
+      </Frame>
     </Session.Provider>
   );
 }

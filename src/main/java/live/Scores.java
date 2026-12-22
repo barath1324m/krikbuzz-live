@@ -185,6 +185,7 @@ class Scores {
       teams
         .addObject()
         .put("name", name)
+        .put("logo", game.path(t + "img").asText())
         .put(
           "short",
           label.equals(name)

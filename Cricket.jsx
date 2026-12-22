@@ -7,6 +7,7 @@ import {
   dateIST,
   upcoming,
 } from "./Ground.jsx";
+import { Fan, Player, Countdown } from "./Fan.jsx";
 import Demo from "./Demo.jsx";
 import {
   Header,
@@ -117,7 +118,8 @@ export default function Cricket({ history, view }) {
       localStorage.setItem("savedMatches", JSON.stringify(next));
     } catch {}
   }
-  const [selected, open] = useState(null);
+  const { pin } = React.useContext(Fan);
+  const [selected, open] = useState(() => (view === "follow" ? pin : null));
   const [results, setResults] = useState([]);
   const [confirmed, confirm] = useState({});
   useEffect(() => {
@@ -315,9 +317,19 @@ export default function Cricket({ history, view }) {
     <>
       <Header view={view} />
       <main className="wrap listing">
-        <div className="tourLinks">
-          <a href="#schedule">Upcoming schedule</a>
-          <a href="#ipl">IPL 2026 · Replays</a>
+        <div className={"tourLinks " + (view === "home" ? "homeQuick" : "")}>
+          {view === "home" && (
+            <>
+              <a href="#live">Live scores</a>
+              <a href="#history">History</a>
+            </>
+          )}
+          <a href="#schedule">
+            {view === "home" ? "Schedule" : "Upcoming schedule"}
+          </a>
+          <a href="#ipl">
+            {view === "home" ? "IPL replays" : "IPL 2026 · Replays"}
+          </a>
           {(schedule || view === "live") && (
             <button
               aria-pressed={query === "IPL"}
@@ -329,7 +341,7 @@ export default function Cricket({ history, view }) {
         </div>
         {view === "home" && !(failed && !data) && (
           <a className="demoLink" href="#demo">
-            Live demo · India vs Australia → Predict, chat and follow every ball
+            <span>Live demo</span> India vs Australia <b>Play →</b>
           </a>
         )}
         {view === "home" && failed && !data && <Demo embedded />}
@@ -342,6 +354,7 @@ export default function Cricket({ history, view }) {
             busy={busy}
           />
         )}
+        {view === "home" && <Countdown matches={data?.matches || []} />}
         {view === "highlights" && <Classics />}
         <div className="row">
           <h1>
@@ -471,7 +484,15 @@ export default function Cricket({ history, view }) {
           </p>
         )}
         {!data && busy && (
-          <p className="empty">Loading {history ? "results" : "scores"}…</p>
+          <div
+            role="status"
+            aria-label="Loading cricket matches"
+            className="fixtures"
+          >
+            <div className="shimmer" />
+            <div className="shimmer" />
+            <div className="shimmer" />
+          </div>
         )}
         {(data || schedule) && !rows.length && (
           <p className="panel empty">
@@ -527,7 +548,10 @@ export default function Cricket({ history, view }) {
             match={matches.find((m) => m.id === selected.id) || selected}
             onFinish={confirm}
             history={history}
-            close={() => open(null)}
+            close={() => {
+              open(null);
+              if (view === "follow") location.hash = "home";
+            }}
           />
         )}
       </main>
@@ -725,7 +749,11 @@ function Stats({ labels, rows, bat = false }) {
                       path={pictures[row[k].replace(/ \*$/, "")]}
                     />
                   )}
-                {row[k] ?? "–"}
+                {bat && k === 0 && row[k] ? (
+                  <Player row={row} photo={pictures[row[k]]} />
+                ) : (
+                  (row[k] ?? "–")
+                )}
                 {bat && k === 0 && <small>{row[6]}</small>}
               </td>
             ))}
@@ -949,7 +977,13 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
                 : "Detailed scores unavailable. Retrying automatically."}
             </p>
           )}
-          {!card && loading && <p role="status">Loading innings…</p>}
+          {!card && loading && (
+            <div
+              role="status"
+              aria-label="Loading innings"
+              className="shimmer"
+            />
+          )}
           {card && !innings.length && (
             <p>Innings details have not been published yet.</p>
           )}
@@ -1002,6 +1036,7 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
               ) : tab === "Stadium" && i ? (
                 <Ground
                   key={i.team + i.number}
+                  ask={() => show("Ask the match")}
                   {...{ m, i, card, stream, path }}
                 />
               ) : tab === "Squads" ? (

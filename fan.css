@@ -1,0 +1,721 @@
+body {
+  --accent: #bdff53;
+  --club: #113e47;
+  --lime: var(--accent);
+  min-height: 100vh;
+  background:
+    radial-gradient(
+      ellipse 90% 540px at 50% 0,
+      color-mix(in srgb, var(--club) 55%, #10213a),
+      transparent
+    ),
+    #080e18;
+}
+.topbar .navlinks {
+  gap: 16px;
+}
+.topbar .brand img,
+#root:only-child > div > img {
+  animation: spinIn 0.8s ease-out;
+}
+.topbar button.themeBtn {
+  padding: 7px;
+}
+.tourLinks {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tourLinks a {
+  font-size: 13px;
+  padding: 9px 13px;
+}
+.spotlight {
+  touch-action: pan-y;
+  box-shadow: 0 18px 54px #020d1c44;
+  margin-top: 16px;
+  border-color: color-mix(in srgb, var(--accent) 28%, #25405f);
+}
+.spotlight:before {
+  background:
+    linear-gradient(100deg, #061528fa 2%, #091934c9 50%, transparent),
+    radial-gradient(ellipse 65% 140% at 95% 100%, var(--club), transparent),
+    linear-gradient(0deg, #030d22aa, transparent);
+}
+.spotlight .spotTeam strong {
+  color: white;
+}
+.nextUp,
+.offlineBar,
+.scorePin,
+.dayRow,
+.fanFlex,
+.fanHero,
+.fanNumbers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nextUp {
+  color: #ebf9ff;
+  border: 1px solid #38536d;
+  background: #0c2035;
+  padding: 14px 20px;
+  border-radius: 16px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.nextUp b {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.navlinks a,
+.primary {
+  white-space: nowrap;
+}
+.primary {
+  background: var(--accent);
+}
+.fanNav {
+  display: none;
+}
+.profilePage,
+.listing,
+main.demo {
+  padding-bottom: 150px;
+}
+.fanHero {
+  margin: 24px 0 16px;
+  border-radius: 24px;
+  padding: 32px;
+  background:
+    linear-gradient(100deg, #06152cf5, var(--club) 135%),
+    url(/ground.png) center/cover;
+  color: white;
+  gap: 22px;
+  overflow-wrap: anywhere;
+}
+.fanHero small {
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  color: var(--accent);
+}
+.fanHero h1 {
+  margin: 5px 0;
+  font-size: clamp(24px, 4vw, 43px);
+}
+.ava {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  background: #0004;
+  font-size: 40px;
+  border: 2px solid var(--accent);
+  width: 85px;
+  height: 85px;
+  border-radius: 50%;
+}
+.fanGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.fanGrid .panel,
+.playerCard {
+  padding: 24px;
+  background: linear-gradient(130deg, #152944, #101a29 62%);
+}
+.fanGrid h2 {
+  margin: 0 0 15px;
+}
+.fanGrid h3 {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+.fanFlex {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.fanFlex button:not(.primary),
+.clubGrid button,
+.fanGrid input:not([type="checkbox"]),
+.fanGrid select {
+  background: #071728;
+  border-radius: 12px;
+  border: 1px solid #445974;
+  color: #eff9ff;
+  min-height: 42px;
+  padding: 9px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fanFlex button[aria-pressed="true"],
+.clubGrid button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.clubGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 10px;
+}
+.clubGrid button {
+  text-shadow: 0 1px 3px #0007;
+  font-weight: 800;
+}
+.fanGrid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #50688355;
+}
+.fanGrid input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.fanGrid input {
+  min-width: 0;
+}
+.fanGrid a {
+  margin-top: 18px;
+}
+.fanNumbers {
+  flex-wrap: wrap;
+  margin: 18px 0;
+  gap: 6px;
+}
+.fanNumbers div {
+  flex: 1;
+  text-align: center;
+  background: #091727;
+  color: #bdcce0;
+  font-size: 12px;
+  border-radius: 12px;
+  padding: 12px 6px;
+}
+.fanNumbers strong {
+  display: block;
+  color: var(--accent);
+  font-size: 20px;
+}
+.playerCard {
+  text-align: left;
+  color: white;
+}
+.playerCard .portrait {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+}
+.playerCard .portrait img {
+  max-width: 100%;
+}
+.scoreSheet .nameButton {
+  padding: 3px 0;
+  font-size: inherit;
+  color: #99e7e1;
+  text-align: left;
+  display: inline;
+  white-space: normal;
+}
+.scorePin,
+.aiBubble {
+  position: fixed;
+  z-index: 8;
+  bottom: 22px;
+  box-shadow: 0 7px 26px #0005;
+}
+.scorePin {
+  left: 16px;
+  max-width: min(380px, calc(100vw - 100px));
+  background: #10263b;
+  border: 1px solid #60859b;
+  padding: 8px 8px 8px 16px;
+  border-radius: 18px;
+  color: white;
+}
+.scorePin a {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scorePin small {
+  color: var(--accent);
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.aiBubble {
+  right: 18px;
+  width: 49px;
+  height: 49px;
+  background: var(--accent);
+  color: #07192a;
+  border-radius: 50%;
+}
+.aiBubble:hover {
+  background: white;
+}
+.dayRow {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.demo .dayRow button,
+.dayRow a {
+  background: #11283e;
+  border: 1px solid #36506d;
+  color: #e4f4ff;
+  min-height: 42px;
+  border-radius: 12px;
+  padding: 10px;
+}
+.dayRow a svg {
+  width: 18px;
+  height: 18px;
+}
+.demo .dayRow button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #091627;
+}
+.pickClock {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #c1f7eb;
+}
+body:has(.immersive) {
+  overflow: hidden;
+}
+body:has(.immersive) :is(.aiBubble, .fanNav, .scorePin, .sheetHead) {
+  display: none;
+}
+.demo.immersive {
+  position: fixed !important;
+  inset: 0;
+  z-index: 100;
+  background: #061122;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 16px max(14px, calc((100vw - 1050px) / 2)) 96px;
+  margin: 0;
+}
+.demo.immersive .dayRow {
+  position: sticky;
+  top: -16px;
+  z-index: 9;
+  padding-block: 10px;
+  background: #061122;
+}
+.demo.immersive .pitch {
+  padding: clamp(18px, 4vw, 54px);
+  box-shadow: 0 0 58px #00886130;
+}
+.demo.immersive .pitch h2 {
+  font-size: clamp(39px, 8vw, 92px);
+}
+.demo.immersive .pitch p {
+  font-size: clamp(16px, 2vw, 24px);
+}
+.demo.immersive .mini {
+  position: static;
+}
+.demo.immersive #play {
+  scroll-margin-top: 132px;
+}
+.demo.immersive .arena {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.demo.immersive .arena > div:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.demo.immersive .arena > div:last-child > #play {
+  order: -1;
+}
+.offlineBar {
+  background: #ffeaaa;
+  color: #10233a;
+  font-weight: 700;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 10px;
+  font-size: 13px;
+}
+.offlineBar a {
+  color: #11495a;
+  text-decoration: underline;
+}
+.shimmer {
+  height: 188px;
+  border-radius: 18px;
+  background: linear-gradient(105deg, #192a41 25%, #29425e 48%, #192a41 70%);
+  background-size: 300% 100%;
+  animation: glide 1.5s infinite;
+}
+main,
+.spotContent,
+.spotTeam strong,
+.ticker {
+  animation: fanIn 0.32s ease-out;
+}
+.pulse:not(.neutral) {
+  animation: glow 1.8s infinite;
+}
+.spotTeam strong {
+  overflow-wrap: anywhere;
+  max-width: 50%;
+}
+@keyframes fanIn {
+  from {
+    opacity: 0.8;
+    transform: translateY(4px);
+  }
+}
+@keyframes glide {
+  to {
+    background-position: -150% 0;
+  }
+}
+@keyframes spinIn {
+  from {
+    transform: rotate(-260deg) scale(0.7);
+  }
+}
+@keyframes glow {
+  50% {
+    box-shadow: 0 0 0 6px #f142751f;
+  }
+}
+body.daylight {
+  background: #eef4f9;
+  color: #0c243a;
+  --muted: #405970;
+  --line: #cbd9e4;
+  color-scheme: light;
+}
+.daylight
+  :is(
+    .topbar,
+    .fixture,
+    .filters label,
+    .filters select,
+    .profilePage .panel,
+    .drawer,
+    .fanNav,
+    .tourLinks a
+  ) {
+  background: #fff;
+  color: #142e42;
+  border-color: #d1dfe7;
+}
+.daylight
+  :is(
+    .filters input,
+    .navlinks a,
+    .drawer a,
+    .topbar .brand,
+    .listing > p,
+    .fixture small,
+    .fixture h3,
+    .fixture p,
+    .empty,
+    .fanGrid a,
+    .listing > p a,
+    .fixture .openCard,
+    .fixture .media button,
+    .meta .ended,
+    .meta span,
+    .startLine,
+    .topbar button:not(.primary),
+    .teamLine
+  ) {
+  color: #153c52;
+}
+.daylight .topbar .brand span,
+.daylight .fanNav a[aria-current],
+.daylight .navlinks a[aria-current] {
+  color: #006b58;
+}
+.daylight .hamburger,
+.daylight .fixture .saveMatch {
+  background: #e6eff5;
+  color: #132d4a;
+}
+.daylight .fixture .saveMatch[aria-pressed="true"] {
+  color: #865b00;
+}
+.daylight .empty {
+  background: white;
+}
+.daylight .fanNav a {
+  color: #485c70;
+}
+.daylight
+  :is(
+    .spotlight,
+    .demo,
+    .scoreSheet,
+    .classics,
+    .recovery,
+    .playerCard,
+    .drawer + dialog,
+    .topbar dialog:not(.drawer)
+  ) {
+  color-scheme: dark;
+  color: #edf7ff;
+}
+.daylight .demo:not(.ground) {
+  background: #0b1727;
+  padding-inline: 12px;
+  border-radius: 18px;
+}
+.daylight .classics {
+  background: #102031;
+  padding: 16px;
+  border-radius: 20px;
+}
+.daylight .demo .dock {
+  color: white;
+}
+.daylight .topbar dialog:not(.drawer) button:not(.primary) {
+  color: white;
+}
+@media (max-width: 1170px) {
+  .topbar .navlinks {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .fanGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fanHero {
+    padding: 20px;
+    gap: 12px;
+  }
+  .ava {
+    width: 60px;
+    height: 60px;
+    font-size: 30px;
+  }
+  .fanGrid .panel {
+    padding: 16px;
+  }
+  .fanNav {
+    position: fixed;
+    display: flex;
+    justify-content: space-around;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: #0b1727fa;
+    border-top: 1px solid #36516a;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+    z-index: 10;
+  }
+  .fanNav a {
+    flex-direction: column;
+    font-size: 11px;
+    color: #a7bbcf;
+    min-width: 48px;
+  }
+  .fanNav svg {
+    width: 20px;
+    height: 20px;
+  }
+  .fanNav a[aria-current] {
+    color: var(--accent);
+  }
+  .scorePin,
+  .aiBubble {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .scorePin {
+    left: 9px;
+  }
+  .aiBubble {
+    right: 12px;
+    width: 43px;
+    height: 43px;
+  }
+  .topbar .wrap {
+    gap: 5px;
+  }
+  .topbar .hamburger {
+    margin-right: 2px;
+  }
+  .nextUp {
+    font-size: 12px;
+    padding: 12px;
+    gap: 6px;
+  }
+  .tourLinks {
+    gap: 6px;
+  }
+  .tourLinks a {
+    font-size: 12px;
+    padding: 8px 9px;
+  }
+  .spotTeam strong {
+    max-width: 135px;
+    font-size: 18px;
+  }
+  .spotTeam {
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, auto);
+  }
+  body:has(.demo:not(.ground)) .aiBubble {
+    display: none;
+  }
+  input,
+  button,
+  a {
+    scroll-margin-bottom: 135px;
+  }
+}
+@media (max-width: 380px) {
+  .topbar .primary {
+    max-width: 82px;
+  }
+  .topbar .brand {
+    font-size: 19px;
+  }
+  .spotTeam strong {
+    max-width: 100px;
+    font-size: 16px;
+  }
+  .spotTeam > span:nth-child(2) {
+    font-size: 15px;
+  }
+  .listing .tourLinks a {
+    font-size: 11px;
+    padding: 8px;
+  }
+}
+body.still *,
+body.still *:before,
+body.still *:after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.daylight .profilePage p,
+.daylight .drawer p,
+.daylight .listing > p[role="status"] {
+  color: #42586b;
+}
+.daylight :is(.demo, .scoreSheet, .playerCard, .spotlight, .classics) {
+  --muted: #b8ccdb;
+  --line: #314353;
+}
+.daylight .demo .pitch small,
+.demo .pitch h2 small,
+.spotScore .asOf {
+  color: #c0d9ea;
+}
+.daylight .profilePage .fanHero small {
+  color: white;
+}
+.daylight .fixture .openCard,
+.daylight .tourLinks button {
+  color: #154b4d;
+}
+.daylight .profilePage .fanGrid .fanFlex button:not(.primary) {
+  background: #e8eff4;
+  color: #10233b;
+}
+.daylight .profilePage .fanGrid .fanFlex button[aria-pressed="true"] {
+  background: #172a41;
+}
+.daylight .profilePage input::placeholder {
+  color: #bacfe3;
+}
+.demo .pitch > small {
+  font-size: 12px;
+  display: block;
+  margin: 9px 0;
+}
+.demo .dayRow button:disabled {
+  color: #b0c1d6;
+  background: #263347;
+}
+.listing .demoLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background:
+    linear-gradient(95deg, #071d2bf5, #102d38bd),
+    url(/ground.png) center 55% / cover;
+  color: white;
+  margin-bottom: 0;
+  font-size: 14px;
+}
+.demoLink span {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--accent);
+  color: #071823;
+}
+.demoLink b {
+  margin-left: auto;
+  color: var(--accent);
+}
+.spotScore .asOf {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+@media (max-width: 760px) {
+  .homeQuick {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .homeQuick a {
+    justify-content: center;
+    padding-inline: 3px;
+    text-align: center;
+  }
+  .listing .demoLink {
+    font-size: 12px;
+    padding: 12px 9px;
+    gap: 6px;
+  }
+  .demoLink span {
+    font-size: 9px;
+    letter-spacing: 0.5px;
+  }
+  .profilePage .fanGrid a {
+    padding-right: 30px;
+  }
+}
+@media (max-width: 360px) {
+  .homeQuick a {
+    font-size: 10px;
+  }
+  .listing .demoLink {
+    font-size: 11px;
+  }
+}

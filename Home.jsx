@@ -3,6 +3,7 @@ import {
   Menu,
   X,
   House,
+  UserRound,
   Radio,
   History,
   CalendarDays,
@@ -15,6 +16,7 @@ import {
   Pause,
   RotateCcw,
 } from "lucide-react";
+import { ThemeButton, Fan } from "./Fan.jsx";
 import { Account } from "./MatchRoom.jsx";
 
 export function read(key, initial) {
@@ -27,18 +29,24 @@ export function read(key, initial) {
 export function Photo({ path, name = "", player = false }) {
   const [failed, fail] = useState(false);
   useEffect(() => fail(false), [path]);
+  const badge =
+    !player &&
+    typeof path === "string" &&
+    path.startsWith("https://g.cricapi.com/");
   const valid =
     typeof path === "string" && path.startsWith("/lsci/db/PICTURES/");
   return (
     <span className={player ? "portrait" : "crest"}>
-      {valid && !failed ? (
+      {(badge || valid) && !failed ? (
         <img
           alt=""
           loading="lazy"
           referrerPolicy="no-referrer"
           src={
-            "https://img1.hscicdn.com/image/upload/f_auto,t_ds_square_w_160" +
-            path
+            badge
+              ? path
+              : "https://img1.hscicdn.com/image/upload/f_auto,t_ds_square_w_160" +
+                path
           }
           onError={() => fail(true)}
         />
@@ -61,6 +69,7 @@ const nav = [
   ["schedule", "Schedule", CalendarDays],
   ["demo", "Live demo", Radio],
   ["history", "Match history", History],
+  ["profile", "Profile", UserRound],
   ["saved", "Saved", Star],
   ["highlights", "Highlights", Clapperboard],
 ];
@@ -93,6 +102,7 @@ export function Header({ view }) {
           ))}
         </div>
         <div className="grow" />
+        <ThemeButton />
         <Account />
       </div>
       <dialog
@@ -147,23 +157,37 @@ export function Save({ match, saved, toggle }) {
   );
 }
 export function Featured({ matches, open, saved, toggle, busy }) {
+  const touch = useRef(),
+    { prefs } = React.useContext(Fan);
   const [pos, move] = useState(0),
     [card, set] = useState(null);
-  const picks = matches.filter((m) => m.teams.some((t) => t.score)).slice(0, 8);
+  const picks = matches
+    .filter(
+      (m) => !m.scheduled && (m.teams.some((t) => t.score) || !m.finished),
+    )
+    .sort(
+      (a, b) =>
+        Number(a.finished) - Number(b.finished) ||
+        Number(b.teams.some((t) => t.short === prefs.club)) -
+          Number(a.teams.some((t) => t.short === prefs.club)),
+    )
+    .slice(0, 8);
   const list = picks.length ? picks : matches.slice(0, 8);
   const m = list[pos % list.length];
   useEffect(() => {
     set(null);
-    if (!m?.card) return;
+    if (!m?.card && m?.source !== "CricketData") return;
     const controller = new AbortController();
-    fetch("/api/cricket/card/" + m.card, { signal: controller.signal })
+    fetch(m.card ? "/api/cricket/card/" + m.card : "/cards/" + m.id + ".json", {
+      signal: controller.signal,
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (!controller.signal.aborted) set(c);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [m?.card, m?.updated]);
+  }, [m?.card, m?.id, m?.updated]);
   if (!m)
     return (
       <section className="spotlight welcome">
@@ -180,7 +204,7 @@ export function Featured({ matches, open, saved, toggle, busy }) {
       </section>
     );
   const players =
-    card?.id === m.id
+    card && (card.id === m.id || card.fixture === m.id)
       ? card.squads
           ?.slice(0, 2)
           .map((s) => {
@@ -196,13 +220,31 @@ export function Featured({ matches, open, saved, toggle, busy }) {
             return {
               name: player[0],
               path: player[2],
-              stat: bat[0]?.[0] === player[0] ? bat[0][1] + " runs" : s.team,
+              stat:
+                bat[0]?.[0] === player[0] &&
+                (m.finished ||
+                  Number.parseInt(
+                    m.teams.find((t) => t.name === s.team)?.score,
+                  ) >= bat[0][1])
+                  ? bat[0][1] + " runs"
+                  : s.team,
             };
           })
           .filter(Boolean)
       : [];
   return (
-    <section className="spotlight">
+    <section
+      className="spotlight"
+      onTouchStart={(e) => (touch.current = e.touches[0])}
+      onTouchEnd={(e) => {
+        if (!touch.current) return;
+        const x = e.changedTouches[0].clientX - touch.current.clientX,
+          y = e.changedTouches[0].clientY - touch.current.clientY;
+        if (Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.5)
+          move((pos + (x < 0 ? 1 : -1) + list.length) % list.length);
+        touch.current = null;
+      }}
+    >
       <div className="row spotTop">
         <span
           className={
@@ -217,23 +259,29 @@ export function Featured({ matches, open, saved, toggle, busy }) {
               : "● LIVE"}
         </span>
         <span>
-          {m.format} · {m.title}
+          {m.format} {m.title !== m.format ? "· " + m.title : ""}
         </span>
         <div className="grow" />
         <Save match={m} saved={!!saved[m.id]} toggle={toggle} />
       </div>
-      <div className="spotContent">
+      <div className="spotContent" key={m.id}>
         <div className="spotScore">
           <h2>{m.series}</h2>
           {m.teams.map((t) => (
             <div className="spotTeam" key={t.name}>
               <Photo path={t.logo} name={t.name} />
               <span>{t.name}</span>
-              <strong>{t.score || "–"}</strong>
+              <strong key={t.score}>{t.score || "–"}</strong>
               <small>{t.detail}</small>
             </div>
           ))}
           <p>{m.status}</p>
+          {m.checked && !m.finished && (
+            <small className="asOf">
+              Delayed feed · Checked{" "}
+              {new Date(m.checked).toLocaleTimeString("en-IN")}
+            </small>
+          )}
         </div>
         {!!players?.length && (
           <div className="stars">

@@ -72,6 +72,8 @@ class ContractTest {
     app.state.closed = true;
     var stats = (Map<?, ?>) stadium.awards("Bearer test");
     assertEquals(5, stats.get("streak"));
+    assertEquals(1, stats.get("rank"));
+    assertEquals(5, stats.get("attempts"));
     assertEquals(1, stats.get("first"));
     assertEquals(0, stats.get("wins"));
     app.state.innings = 3;
