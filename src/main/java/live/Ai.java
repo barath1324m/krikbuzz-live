@@ -125,6 +125,7 @@ class Ai {
   }
 
   static boolean abusive(String text) {
+    if (Set.of("🔥", "👏", "💚", "😮").contains(text)) return false;
     // Only complete, pre-reviewed cheers bypass the remote classifier.
     if (
       text.matches(

@@ -47,6 +47,7 @@ class Match {
     };
   }
 
+  public Integer shotAngle;
   public long seq, stamp;
   public int innings = 1,
     legal,
@@ -109,6 +110,8 @@ class Match {
     wide = value == -2;
     wicket = value == -1;
     runs = wide ? 1 : Math.max(value, 0);
+    shotAngle =
+      !wide && runs > 0 ? ThreadLocalRandom.current().nextInt(360) : null;
     batter = lineup()[striker];
     bowler = teams[innings % 2][7 + ((over - 1) % 4)];
     score += runs;

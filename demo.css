@@ -120,3 +120,346 @@
     margin-bottom: 8px;
   }
 }
+.demo {
+  --mint: #80f4cb;
+  font-variant-numeric: tabular-nums;
+}
+.demo .mini {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #081723f7;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 13px 16px;
+  border: 1px solid #234253;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.mini i {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 12px var(--mint);
+}
+.mini em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--mint);
+}
+.demo .pitch {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(16px, 3vw, 34px);
+  background:
+    linear-gradient(110deg, #071c37 8%, #092944bd 56%, #00655398),
+    url(/ground.png) center 62% / cover;
+  box-shadow: inset 0 -180px 125px #051525ca;
+  border-color: #32606a;
+}
+.demo .pitch.gold {
+  background-image:
+    linear-gradient(110deg, #161f32, #0a2a36b8, #916214ad), url(/ground.png);
+}
+.demo .between,
+.demo .pair,
+.demo .controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.demo .pair {
+  margin-top: 15px;
+  flex-wrap: wrap;
+}
+.demo .pair > div {
+  flex: 1;
+  background: #05152696;
+  border: 1px solid #ffffff29;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 118px;
+}
+.demo .pair strong {
+  display: inline-block;
+}
+.demo .eyebrow,
+.demo .between > small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  color: #c0e7eb;
+}
+.demo .pitch h1 {
+  margin: 5px 0 0;
+}
+.demo .pitch h2 {
+  font-size: clamp(30px, 5vw, 60px);
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+.demo .between > b {
+  color: #ffdc8b;
+  text-align: right;
+}
+.demo .meter {
+  background: #ffd16e;
+  height: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 10px 0 20px;
+}
+.meter div {
+  height: 100%;
+  background: var(--mint);
+  transition: width 0.48s;
+}
+.demo .dots {
+  gap: 4px;
+}
+.demo .dots b {
+  display: grid;
+  place-items: center;
+  background: #19364d;
+  color: white;
+  border: 1px solid #ffffff33;
+  border-radius: 50%;
+  padding: 0;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  margin: 0;
+}
+.demo .dots [data-run="W"] {
+  background: #b82249;
+}
+.demo .dots [data-run="4"] {
+  background: #08755c;
+}
+.demo .dots [data-run="6"] {
+  background: #7835cb;
+}
+.demo .chase,
+.demo .pressure {
+  font-size: 18px;
+  font-weight: 750;
+  color: var(--mint);
+}
+.demo .pitch p:last-of-type {
+  margin-bottom: 0;
+}
+.demo button {
+  display: inline-flex;
+}
+.demo .pitch button,
+.demo .controls button,
+.demo select {
+  background: #18364a;
+  color: white;
+  border: 1px solid #41637b;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 9px;
+  max-width: 100%;
+}
+.demo .controls {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.demo .controls button:disabled {
+  opacity: 0.55;
+}
+.demo .controls button[aria-pressed="true"],
+.demo button:not(:disabled):hover {
+  color: #082335;
+  background: var(--mint);
+}
+.demo .explore {
+  border-top: 1px solid #2c465d;
+  margin-top: 12px;
+  padding-top: 8px;
+  color: #c0d4e5;
+}
+.demo summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 10px 0;
+  color: #edf8ff;
+}
+.demo .wheel,
+.demo .trend {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 14px auto;
+  overflow: visible;
+}
+.demo .trend {
+  max-width: 480px;
+}
+.demo input[type="range"] {
+  width: 100%;
+  accent-color: var(--mint);
+}
+.bars {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  margin: 12px 0;
+}
+.bars i {
+  flex: 1;
+  border-radius: 4px;
+}
+.demo .dock {
+  display: none;
+}
+.demo section {
+  scroll-margin-top: 76px;
+}
+.demo .flash,
+.demo .float {
+  position: absolute;
+  right: 6%;
+  top: 35%;
+  background: #ffdb71;
+  color: #091627;
+  border-radius: 12px;
+  padding: 14px;
+  pointer-events: none;
+  font-weight: 950;
+  font-size: clamp(18px, 3vw, 36px);
+  box-shadow: 0 8px 35px #0006;
+}
+.demo .float {
+  top: 70%;
+  background: none;
+  box-shadow: none;
+}
+.demo .flash.red {
+  background: #b31041;
+  color: white;
+}
+.demo .flash.green {
+  background: var(--mint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion .pressure {
+    animation: beat 0.8s infinite alternate;
+  }
+  .motion h2,
+  .demo .movement {
+    animation: rise 0.35s;
+    display: inline-block;
+  }
+  .motion .flash {
+    animation: rise 0.25s;
+  }
+  .motion .float {
+    animation: floatup 1.6s forwards;
+  }
+  .motion .flash u {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 10px;
+    background: #ffe089;
+    animation: sparks 1.3s forwards;
+  }
+  .motion .flash u:nth-child(odd) {
+    background: #80ffbb;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(3px);
+  }
+}
+@keyframes beat {
+  to {
+    color: #ffbc79;
+  }
+}
+@keyframes floatup {
+  to {
+    transform: translateY(-160px);
+    opacity: 0;
+  }
+}
+@keyframes sparks {
+  to {
+    transform: rotate(var(--a)) translateY(-150px);
+    opacity: 0;
+  }
+}
+@media (max-width: 740px) {
+  .demo {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  .demo .dock {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: #091827f7;
+    border-top: 1px solid #345566;
+    z-index: 6;
+    justify-content: space-around;
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
+  }
+  .demo .dock button {
+    background: none;
+    color: var(--mint);
+    flex-direction: column;
+    font-size: 11px;
+    padding: 7px;
+    gap: 5px;
+  }
+  .demo .mini {
+    font-size: 12px;
+    padding: 10px;
+    flex-wrap: wrap;
+  }
+  .demo .between > b {
+    font-size: 12px;
+  }
+  .demo .pitch small {
+    display: block;
+  }
+  .demo .dots b {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+  .demo .pair > div {
+    padding: 9px;
+  }
+  .demo .between > small {
+    font-size: 9px;
+    letter-spacing: 0.5px;
+  }
+  .demo .between {
+    flex-wrap: wrap;
+  }
+  .demo .controls {
+    gap: 4px;
+  }
+  .demo .controls button,
+  .demo select {
+    font-size: 13px;
+  }
+  .demo section,
+  .demo input,
+  .demo button {
+    scroll-margin-block: 85px;
+  }
+}

@@ -2,6 +2,7 @@ import React, { useState, useContext, useEffect, useRef } from "react";
 import { Header, read } from "./Home.jsx";
 import { Session, call } from "./MatchRoom.jsx";
 import "./demo.css";
+import { Stadium, Awards, Turning, line } from "./Stadium.jsx";
 const room = "/api/matches/demo/";
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 function remember(key, data) {
@@ -22,6 +23,43 @@ export default function Demo({ embedded = false }) {
     [summary, report] = useState(() => read("demoSummary", null)),
     [push, setPush] = useState(false),
     [listening, listen] = useState(false);
+  const [lang, language] = useState("en"),
+    [pulse, measure] = useState(() => read("pulse", null)),
+    [delay, lag] = useState(null),
+    [recovered, count] = useState(0);
+  const cut = useRef(),
+    clock = useRef(),
+    previous = useRef([]),
+    [moves, move] = useState([]);
+  useEffect(() => {
+    let active = true;
+    async function sample() {
+      const start = Date.now();
+      try {
+        const data = await call(room + "pulse"),
+          end = Date.now();
+        if (!active) return;
+        if (end - start < 1500) clock.current = (start + end) / 2 - data.time;
+        measure(data);
+        remember("pulse", data);
+      } catch {}
+    }
+    sample();
+    const interval = setInterval(sample, 15000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
+  useEffect(() => {
+    move(
+      board.map((x, i) => {
+        const old = previous.current.findIndex((y) => y.name === x.name);
+        return old < 0 ? 0 : old - i;
+      }),
+    );
+    previous.current = board;
+  }, [board]);
   const m = balls.at(-1),
     speech = useRef();
   const [cloud, enableCloud] = useState(false),
@@ -50,9 +88,12 @@ export default function Demo({ embedded = false }) {
       ws,
       timer,
       watch,
+      held = false,
+      connected = false,
+      replay = 0,
       last = m?.seq || 0;
     const retry = () => {
-      if (stopped) return;
+      if (stopped || held) return;
       setStatus(navigator.onLine ? "Reconnecting…" : "Offline · saved score");
       clearTimeout(timer);
       timer = setTimeout(connect, 1500);
@@ -62,7 +103,7 @@ export default function Demo({ embedded = false }) {
         const current = (await call("/api/matches")).matches[0].score;
         if (stopped) return;
         if (!last || current.seq < last) {
-          last = Math.max(0, current.seq - 40);
+          last = Math.max(0, current.seq - 260);
           feed([]);
         }
         const url = new URL(
@@ -72,7 +113,20 @@ export default function Demo({ embedded = false }) {
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         url.searchParams.set("matchId", "demo");
         url.searchParams.set("since", last);
+        replay = connected ? Math.max(0, current.seq - last) : 0;
         ws = new WebSocket(url);
+        cut.current = () => {
+          held = true;
+          setStatus("Simulated disconnect");
+          lag(null);
+          count(0);
+          clearTimeout(watch);
+          ws.close();
+          timer = setTimeout(() => {
+            held = false;
+            connect();
+          }, 7000);
+        };
         function arm() {
           clearTimeout(watch);
           watch = setTimeout(() => ws.close(), 10000);
@@ -90,7 +144,10 @@ export default function Demo({ embedded = false }) {
               messages((old) =>
                 [
                   ...new Map(
-                    [...r.messages, ...old].map((x) => [JSON.stringify(x), x]),
+                    [...r.messages, ...old].map((x) => [
+                      x.stamp + "/" + x.name + "/" + x.text,
+                      x,
+                    ]),
                   ).values(),
                 ]
                   .sort((a, b) => a.stamp - b.stamp)
@@ -103,11 +160,20 @@ export default function Demo({ embedded = false }) {
             .catch(() => warn("Leaderboard unavailable"));
           call(room + "summary")
             .then((r) => {
-              if (r.highlights) report(r);
+              if (r.highlights)
+                report((old) => (old?.innings > r.innings ? old : r));
             })
             .catch(() => {});
         };
+        const pending = [];
+        const onClose = ws.onclose;
+        ws.onclose = () => {
+          if (pending.length && !stopped)
+            feed((old) => [...old, ...pending].slice(-320));
+          onClose();
+        };
         ws.onmessage = ({ data }) => {
+          if (stopped || held) return;
           const b = JSON.parse(data);
           if (b.type === "ball") {
             arm();
@@ -117,11 +183,29 @@ export default function Demo({ embedded = false }) {
               return;
             }
             last = b.seq;
-            feed((old) => [...old, b].slice(-200));
-            if (b.ended) report(b);
+            if (last > current.seq && clock.current != null)
+              lag(
+                Math.max(0, Math.round(Date.now() - clock.current - b.stamp)),
+              );
+            if (last >= current.seq) {
+              if (replay) {
+                count(replay);
+                replay = 0;
+              }
+              connected = true;
+            }
+            pending.push(b);
+            if (last >= current.seq || pending.length >= 320) {
+              const batch = pending.splice(0);
+              feed((old) => [...old, ...batch].slice(-320));
+            }
+            if (b.ended) report((old) => (old?.innings >= b.innings ? old : b));
             if (last >= current.seq) setStatus("Live");
           }
-          if (b.type === "chat") messages((old) => [...old, b].slice(-50));
+          if (b.type === "chat")
+            messages((old) =>
+              [...old, { ...b, liveReaction: true }].slice(-50),
+            );
           if (b.type === "board") rank(b.data.leaderboard);
           if (b.type === "summary") report(b);
           if (b.type === "commentary")
@@ -300,35 +384,29 @@ export default function Demo({ embedded = false }) {
     <>
       {!embedded && <Header view="demo" />}
       <Container className="wrap demo">
-        <div className="pitch">
-          <span role="status">{status}</span>
-          <h1>India vs Australia</h1>T20 · Live demo
-          {m && (
-            <>
-              <h2 aria-live="polite" data-seq={m.seq}>
-                {m.innings % 2 ? "IND" : "AUS"} {m.score}/{m.wickets}{" "}
-                <small>({m.overs} ov)</small>
-              </h2>
-              <p>
-                Run rate {m.runRate} ·{" "}
-                {m.target ? "Target " + m.target : "First innings"} · Ball #
-                {m.seq}
-              </p>
-              <div className="dots">
-                {balls
-                  .filter((x) => x.innings === m.innings && x.over === m.over)
-                  .map((x) => (
-                    <b key={x.seq}>{x.wide ? "Wd" : x.wicket ? "W" : x.runs}</b>
-                  ))}
-              </div>
-            </>
-          )}
-        </div>
+        {m ? (
+          <Stadium
+            {...{
+              balls,
+              status,
+              lang,
+              language,
+              pulse,
+              delay,
+              recovered,
+              chat,
+              embedded,
+            }}
+            disconnect={() => cut.current?.()}
+          />
+        ) : (
+          <h1>India vs Australia · {status}</h1>
+        )}
         {error && <p role="alert">{error}</p>}
         {!token && <p>Sign in to predict, chat and enable wicket alerts.</p>}
         <div className="arena">
           <div>
-            <section>
+            <section id="ask">
               <h2>Ask the match</h2>
               <form
                 onSubmit={(e) => {
@@ -379,7 +457,7 @@ export default function Demo({ embedded = false }) {
                       <strong>
                         {x.overs} · {x.score}/{x.wickets}
                       </strong>{" "}
-                      {x.commentary}
+                      {line(x, lang)}
                     </p>
                   ))}
               </div>
@@ -387,6 +465,7 @@ export default function Demo({ embedded = false }) {
             {summary && (
               <section>
                 <h2>Innings {summary.innings} recap</h2>
+                <Turning innings={summary.innings} />
                 {summary.highlights.map((x) => (
                   <p key={x}>{x}</p>
                 ))}
@@ -395,7 +474,7 @@ export default function Demo({ embedded = false }) {
           </div>
           <div>
             {next && (
-              <section>
+              <section id="play">
                 <h2>Predict over {next.over}</h2>
                 <p>
                   Innings {next.innings} · 10 points for a hit, 3 for the
@@ -423,8 +502,21 @@ export default function Demo({ embedded = false }) {
                 {choice && <p role="status">Your pick · {choice}</p>}
               </section>
             )}
-            <section>
+            <section id="chat">
               <h2>Fan chat</h2>
+              <div className="controls">
+                {["🔥", "👏", "💚", "😮"].map((text) => (
+                  <button
+                    key={text}
+                    disabled={!token}
+                    onClick={() =>
+                      run(() => call(room + "chat", { text }, token))
+                    }
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -460,11 +552,24 @@ export default function Demo({ embedded = false }) {
             </section>
             <section>
               <h2>Leaderboard</h2>
+              {token && (
+                <Awards
+                  key={token}
+                  token={token}
+                  over={m?.innings + "-" + m?.over + "-" + m?.closed}
+                />
+              )}
               {board.length ? (
                 <ol>
                   {board.map((x, i) => (
                     <li key={i}>
-                      {x.name} · {x.points} pts
+                      {x.name} · {x.points} pts{" "}
+                      {moves[i] ? (
+                        <strong key={x.points} className="movement">
+                          {moves[i] > 0 ? "↑" : "↓"}
+                          {Math.abs(moves[i])}
+                        </strong>
+                      ) : null}
                     </li>
                   ))}
                 </ol>

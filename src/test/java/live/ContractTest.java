@@ -63,5 +63,26 @@ class ContractTest {
     assertEquals(app.state.stamp, restored.state.stamp);
     restored.deliver();
     assertEquals(app.state.seq + 1, restored.state.seq);
+    var stadium = new Stadium(app);
+    db.update("update picks set points=10");
+    for (int i = 3; i <= 6; i++) db.update(
+      "insert into picks values(1,?,'admin@example.org','6-10',10)", i
+    );
+    app.state.over = 6;
+    app.state.closed = true;
+    var stats = (Map<?, ?>) stadium.awards("Bearer test");
+    assertEquals(5, stats.get("streak"));
+    assertEquals(1, stats.get("first"));
+    assertEquals(0, stats.get("wins"));
+    app.state.innings = 3;
+    stats = (Map<?, ?>) stadium.awards("Bearer test");
+    assertEquals(0, stats.get("streak"));
+    assertEquals(5, stats.get("best"));
+    assertEquals(1, stats.get("wins"));
+    var shot = new Match();
+    shot.play(6);
+    assertTrue(shot.shotAngle >= 0 && shot.shotAngle < 360);
+    shot.play(-2);
+    assertNull(shot.shotAngle);
   }
 }
