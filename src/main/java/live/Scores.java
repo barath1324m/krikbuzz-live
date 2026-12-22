@@ -13,96 +13,367 @@ import org.springframework.web.server.ResponseStatusException;
 class Scores {
 
   static final String key = System.getenv("CRICKET_API_KEY");
-  long next;
-  Map<String, Object> saved;
-  final Map<String, JsonNode> fixtures = new HashMap<>();
-  final Map<String, JsonNode> details = new LinkedHashMap<>();
+  final org.springframework.jdbc.core.JdbcTemplate db;
+  final ScoreStream stream;
+  final java.util.concurrent.locks.ReentrantLock lock =
+    new java.util.concurrent.locks.ReentrantLock();
+  volatile long next;
+  volatile JsonNode saved;
+  long secondary;
+  final Map<String, JsonNode> fixtures =
+    new java.util.concurrent.ConcurrentHashMap<>();
+  final Map<String, JsonNode> details =
+    new java.util.concurrent.ConcurrentHashMap<>();
   final Map<String, Long> attempted = new HashMap<>();
-  final Deque<Long> requests = new ArrayDeque<>();
+  final java.util.concurrent.atomic.AtomicBoolean pending =
+    new java.util.concurrent.atomic.AtomicBoolean();
 
-  @GetMapping("/api/scores")
-  synchronized Object scores() {
-    long now = System.currentTimeMillis();
-    if (key != null && !key.isBlank() && now >= next) {
-      next = now + 1800000;
+  Scores(org.springframework.jdbc.core.JdbcTemplate db, ScoreStream stream) {
+    this.db = db;
+    this.stream = stream;
+  }
+
+  @jakarta.annotation.PostConstruct
+  void init() {
+    db.execute(
+      "create table if not exists score_budget(stamp bigint primary key,kind varchar(12))"
+    );
+    db.execute(
+      "create table if not exists score_cache(slot varchar(24) primary key,payload text)"
+    );
+    for (var s : db.queryForList(
+      "select payload from score_cache where slot='latest'",
+      String.class
+    )) {
       try {
-        var req = HttpRequest.newBuilder(
-          URI.create(
-            "https://api.cricapi.com/v1/currentMatches?offset=0&apikey=" +
-              URLEncoder.encode(key, java.nio.charset.StandardCharsets.UTF_8)
-          )
-        )
-          .timeout(Duration.ofSeconds(10))
-          .build();
-        var response = Ai.http.send(req, HttpResponse.BodyHandlers.ofString());
-        var root = Ai.json.readTree(response.body());
-        if (response.statusCode() == 200 && root.path("data").isArray()) {
-          var list = new ArrayList<Map<String, Object>>();
-          fixtures.clear();
-          for (var match : root.path("data"))
-            if (
-              match.path("teams").size() == 2 &&
-              match.path("matchStarted").asBoolean()
-            ) {
-              fixtures.put(match.path("id").asText(), match);
-              list.add(convert(match));
-            }
-          saved = Map.of(
-            "matches",
-            list,
-            "checked",
-            now,
-            "source",
-            "CricketData"
-          );
-        }
+        saved = Ai.json.readTree(s);
+        next = saved.path("next").asLong();
       } catch (Exception ignored) {}
     }
+  }
+
+  boolean reserve(String kind, long now, int cap) {
+    db.update("delete from score_budget where stamp<?", now - 86400000);
     if (
-      saved == null || now - (long) saved.get("checked") > 3600000
-    ) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+      db.queryForObject(
+        "select count(*) from score_budget where kind=?",
+        Integer.class,
+        kind
+      ) >= cap
+    ) return false;
+    try {
+      db.update("insert into score_budget values(?,?)", now, kind);
+      return true;
+    } catch (org.springframework.dao.DuplicateKeyException e) {
+      return false;
+    }
+  }
+
+  static long interval(boolean live, boolean soon, boolean featured, int used) {
+    if (used >= 82) return 3600000;
+    if (live) return used < 54
+      ? featured
+        ? 180000
+        : 300000
+      : used < 72
+        ? 600000
+        : 1200000;
+    return soon ? 900000 : 3600000;
+  }
+
+  JsonNode fetch(String query) throws Exception {
+    var req = HttpRequest.newBuilder(
+      URI.create(
+        "https://api.cricapi.com/v1/" +
+          query +
+          "apikey=" +
+          URLEncoder.encode(key, java.nio.charset.StandardCharsets.UTF_8)
+      )
+    )
+      .timeout(Duration.ofSeconds(9))
+      .build();
+    var response = Ai.http.send(req, HttpResponse.BodyHandlers.ofString());
+    if (response.statusCode() != 200) throw new IllegalStateException();
+    return Ai.json.readTree(response.body()).path("data");
+  }
+
+  static String utc(String s) {
+    if (s.isBlank()) return "";
+    try {
+      return java.time.Instant.parse(s.endsWith("Z") ? s : s + "Z").toString();
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  static JsonNode compact(JsonNode game) {
+    var m = Ai.json.createObjectNode();
+    String state = game.path("ms").asText().toLowerCase(Locale.ROOT);
+    String start = utc(game.path("dateTimeGMT").asText());
+    String series = game.path("series").asText();
+    if (
+      start.isEmpty() || !Set.of("fixture", "live", "result").contains(state)
+    ) return null;
+    m.put("start", start)
+      .put("date", start.substring(0, 10))
+      .put("id", game.path("id").asText())
+      .put(
+        "series",
+        series.isBlank()
+          ? game.path("t1").asText() + " vs " + game.path("t2").asText()
+          : series
+      )
+      .put("title", game.path("matchType").asText().toUpperCase(Locale.ROOT))
+      .put("format", m.path("title").asText())
+      .put("source", "CricketData")
+      .put("status", game.path("status").asText())
+      .put("scheduled", state.equals("fixture"))
+      .put("finished", state.equals("result"))
+      .put("venue", game.path("venue").asText());
+    var teams = m.putArray("teams");
+    var innings = m.putArray("innings");
+    for (String t : List.of("t1", "t2")) {
+      String label = game.path(t).asText(),
+        name = label.replaceFirst("\\s*\\[[^]]+\\]$", "").trim();
+      if (name.isBlank()) return null;
+      String score = game.path(t + "s").asText();
+      teams
+        .addObject()
+        .put("name", name)
+        .put(
+          "short",
+          label.equals(name)
+            ? name
+            : label.substring(label.lastIndexOf('[') + 1, label.length() - 1)
+        )
+        .put("score", score);
+      var match = java.util.regex.Pattern.compile(
+        "(\\d+)\\s*/\\s*(\\d+)\\s*\\((\\d+(?:\\.\\d+)?)"
+      ).matcher(score);
+      while (match.find()) {
+        String over = match.group(3);
+        int balls =
+          (int) Double.parseDouble(over) * 6 +
+          (over.contains(".") ? Integer.parseInt(over.split("\\.")[1]) : 0);
+        var i = innings
+          .addObject()
+          .put("team", name)
+          .put("runs", Integer.parseInt(match.group(1)))
+          .put("wickets", Integer.parseInt(match.group(2)))
+          .put("overs", over)
+          .put("balls", balls)
+          .put("perOver", 6)
+          .put("number", innings.size());
+        for (String field : List.of(
+          "bat",
+          "bowl",
+          "falls",
+          "oversLog",
+          "partnerships"
+        ))
+          i.putArray(field);
+      }
+    }
+    return m;
+  }
+
+  @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 5000)
+  void tick() {
+    if (
+      !stream.fans.isEmpty() &&
+      System.currentTimeMillis() >= next &&
+      key != null &&
+      pending.compareAndSet(false, true)
+    ) Thread.startVirtualThread(() -> {
+      try {
+        refresh();
+      } finally {
+        pending.set(false);
+      }
+    });
+  }
+
+  @GetMapping("/api/scores")
+  JsonNode scores() {
+    if (
+      key != null && !key.isBlank() && System.currentTimeMillis() >= next
+    ) refresh();
+    if (saved == null) throw new ResponseStatusException(
+      HttpStatus.SERVICE_UNAVAILABLE
+    );
     return saved;
   }
 
-  @GetMapping("/api/scores/{id}")
-  synchronized JsonNode detail(@PathVariable UUID id) {
-    String fixture = id.toString();
-    if (details.containsKey(fixture)) return details.get(fixture);
-    scores();
-    JsonNode game = fixtures.get(fixture);
-    if (
-      game == null || !game.path("matchEnded").asBoolean()
-    ) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    long now = System.currentTimeMillis();
-    while (!requests.isEmpty() && requests.peek() < now - 86400000)
-      requests.remove();
-    attempted.values().removeIf(expiry -> expiry <= now);
-    if (
-      requests.size() >= 48 || attempted.containsKey(fixture)
-    ) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
-    requests.add(now);
-    attempted.put(fixture, now + 1800000);
+  void refresh() {
+    lock.lock();
     try {
-      var req = HttpRequest.newBuilder(
-        URI.create(
-          "https://api.cricapi.com/v1/match_scorecard?id=" +
-            fixture +
-            "&apikey=" +
-            URLEncoder.encode(key, java.nio.charset.StandardCharsets.UTF_8)
-        )
-      )
-        .timeout(Duration.ofSeconds(10))
-        .build();
-      var response = Ai.http.send(req, HttpResponse.BodyHandlers.ofString());
-      var data = Ai.json.readTree(response.body()).path("data");
-      var card = playerCard(game, data);
-      if (details.size() >= 100) details.remove(
-        details.keySet().iterator().next()
+      long now = System.currentTimeMillis();
+      if (now < next) return;
+      next = now + 600000;
+      if (!reserve("list", now, 86)) {
+        next = now + 1800000;
+        return;
+      }
+      var map = new LinkedHashMap<String, JsonNode>();
+      boolean live = false,
+        soon = false,
+        featured = false;
+      try {
+        for (var g : fetch("cricScore?")) {
+          JsonNode m = compact(g);
+          if (m == null) continue;
+          map.put(m.path("id").asText(), m);
+          if (m.path("scheduled").asBoolean()) {
+            long diff =
+              java.time.Instant.parse(m.path("start").asText()).toEpochMilli() -
+              now;
+            if (diff < 3600000 && diff > -3600000) soon = true;
+          } else if (!m.path("finished").asBoolean()) {
+            live = true;
+            if (
+              m
+                .toString()
+                .matches("(?is).*\\b(ipl|indian premier league|india)\\b.*")
+            ) featured = true;
+          }
+        }
+      } catch (Exception ignored) {}
+      if (
+        map.isEmpty() &&
+        saved != null &&
+        now < secondary &&
+        reserve("list", System.currentTimeMillis() + 2, 86)
+      ) {
+        try {
+          for (var g : fetch("currentMatches?offset=0&")) {
+            if (g.path("teams").size() != 2) continue;
+            map.put(g.path("id").asText(), Ai.json.valueToTree(convert(g)));
+            if (
+              g.path("matchStarted").asBoolean() &&
+              !g.path("matchEnded").asBoolean()
+            ) live = true;
+          }
+        } catch (Exception ignored) {}
+      }
+      if (map.isEmpty() || now >= secondary) {
+        secondary = now + 21600000;
+        try {
+          if (reserve("extra", System.currentTimeMillis() + 1, 5)) {
+            for (var g : fetch("currentMatches?offset=0&")) {
+              if (g.path("teams").size() != 2) continue;
+              String id = g.path("id").asText();
+              fixtures.put(id, g);
+              if (!map.containsKey(id)) {
+                var m = Ai.json.valueToTree(convert(g));
+                map.put(id, m);
+                if (
+                  g.path("matchStarted").asBoolean() &&
+                  !g.path("matchEnded").asBoolean()
+                ) live = true;
+              }
+            }
+          }
+        } catch (Exception ignored) {}
+      }
+      if (map.isEmpty()) return;
+      int used = db.queryForObject(
+        "select count(*) from score_budget where kind='list'",
+        Integer.class
       );
-      details.put(fixture, card);
-      return card;
-    } catch (Exception ignored) {
+      next = now + interval(live, soon, featured, used);
+      if (!live) for (var m : map.values())
+        if (m.path("scheduled").asBoolean()) {
+          try {
+            long due =
+              java.time.Instant.parse(m.path("start").asText()).toEpochMilli() +
+              60000;
+            if (due > now) next = Math.min(next, due);
+          } catch (Exception ignored) {}
+        }
+      if (used > 55) {
+        Long oldest = db.queryForObject(
+          "select min(stamp) from score_budget where kind='list'",
+          Long.class
+        );
+        if (oldest != null) next = Math.max(
+          next,
+          now + (oldest + 86400000 - now) / (87 - used)
+        );
+      }
+      for (var m : map.values())
+        ((com.fasterxml.jackson.databind.node.ObjectNode) m).put(
+          "checked",
+          now
+        );
+      var out = Ai.json
+        .createObjectNode()
+        .put("source", "CricketData")
+        .put("checked", now)
+        .put("next", next);
+      out.putArray("matches").addAll(map.values());
+      String json = out.toString();
+      if (
+        db.update(
+          "update score_cache set payload=? where slot='latest'",
+          json
+        ) == 0
+      ) db.update("insert into score_cache values('latest',?)", json);
+      saved = out;
+      stream.send(json);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  JsonNode find(String id) {
+    if (saved != null) for (var m : saved.path("matches"))
+      if (m.path("id").asText().equals(id)) return m;
+    return null;
+  }
+
+  @GetMapping("/api/scores/{id}")
+  JsonNode detail(@PathVariable UUID id) {
+    String fixture = id.toString();
+    lock.lock();
+    try {
+      long now = System.currentTimeMillis();
+      JsonNode game = find(fixture),
+        old = details.get(fixture);
+      if (
+        old != null &&
+        (old.path("finished").asBoolean() ||
+          now - old.path("checked").asLong() < 600000)
+      ) return old;
+      if (
+        game == null || game.path("scheduled").asBoolean()
+      ) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+      attempted.values().removeIf(expiry -> expiry <= now);
+      if (!attempted.containsKey(fixture) && reserve("card", now, 9)) {
+        attempted.put(fixture, now + 1800000);
+        try {
+          var data = fetch("match_scorecard?id=" + fixture + "&");
+          var raw = data.path("score").isArray() ? data : fixtures.get(fixture);
+          if (raw != null) {
+            var card =
+              (com.fasterxml.jackson.databind.node.ObjectNode) playerCard(
+                raw,
+                data
+              );
+            card
+              .put("finished", game.path("finished").asBoolean())
+              .put("status", game.path("status").asText());
+            if (details.size() >= 100) details.remove(
+              details.keySet().iterator().next()
+            );
+            details.put(fixture, card);
+            return card;
+          }
+        } catch (Exception ignored) {}
+      }
+      if (old != null) return old;
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    } finally {
+      lock.unlock();
     }
   }
 
@@ -216,7 +487,38 @@ class Scores {
       );
     }
     String title = game.path("name").asText();
+    var lines = Ai.json.createArrayNode();
+    for (var score : game.path("score")) {
+      double overs = score.path("o").asDouble();
+      var i = lines
+        .addObject()
+        .put(
+          "team",
+          score.path("inning").asText().replaceFirst("(?i)\\s+inning.*$", "")
+        )
+        .put("runs", score.path("r").asInt())
+        .put("wickets", score.path("w").asInt())
+        .put("overs", score.path("o").asText())
+        .put("balls", (int) overs * 6 + Math.round((overs - (int) overs) * 10))
+        .put("perOver", 6)
+        .put("number", lines.size());
+      for (String field : List.of(
+        "bat",
+        "bowl",
+        "falls",
+        "oversLog",
+        "partnerships"
+      ))
+        i.putArray(field);
+    }
+    result.put("innings", lines);
     result.put("series", title);
+    result.put(
+      "scheduled",
+      !game.path("matchStarted").asBoolean() &&
+        !game.path("matchEnded").asBoolean()
+    );
+    result.put("start", utc(game.path("dateTimeGMT").asText()));
     result.put("title", game.path("date").asText());
     result.put(
       "format",

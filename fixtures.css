@@ -391,3 +391,60 @@ body:has(.scoreSheet[open]) {
     overflow-wrap: anywhere;
   }
 }
+
+.tourLinks,
+.startLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.tourLinks a,
+.startLine button {
+  padding: 10px 14px;
+  border: 1px solid #315063;
+  border-radius: 14px;
+  background: #11283a;
+  color: #8df4d4;
+  font-weight: 700;
+  text-decoration: none;
+}
+.startLine {
+  color: #b5ede1;
+}
+.startLine small {
+  width: 100%;
+}
+.ground.demo {
+  padding: 8px 0 14px;
+}
+.ground .pitch h2 {
+  font-size: 36px;
+}
+.ground .pair > div {
+  min-width: 0;
+}
+.ground .bars {
+  height: 78px;
+}
+.ground .controls button {
+  font-size: 14px;
+}
+.ground h3 {
+  margin: 18px 0 8px;
+}
+.fanReaction {
+  display: inline-block;
+  font-size: 22px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fanReaction {
+    animation: rise 0.45s;
+  }
+}
+@media (max-width: 1060px) {
+  .topbar .navlinks {
+    display: none;
+  }
+}

@@ -15,17 +15,120 @@ class Fans {
   final JdbcTemplate db;
   final Fixtures fixtures;
 
+  @org.springframework.beans.factory.annotation.Autowired
+  Scores scores;
+
   Fans(JdbcTemplate db, Fixtures fixtures) {
     this.db = db;
     this.fixtures = fixtures;
   }
 
   JsonNode card(String series, String match) {
+    if (series.equals("cricketdata")) {
+      UUID uuid;
+      try {
+        uuid = UUID.fromString(match);
+      } catch (Exception ex) {
+        throw new ResponseStatusException(NOT_FOUND);
+      }
+      JsonNode m = scores.find(match);
+      if (m == null) {
+        for (String folder : List.of("cards", "ipl")) {
+          var file = new org.springframework.core.io.ClassPathResource(
+            "static/" + folder + "/" + uuid + ".json"
+          );
+          if (file.exists()) try (var in = file.getInputStream()) {
+            m = Ai.json.readTree(in);
+            break;
+          } catch (Exception ignored) {}
+        }
+      }
+      if (m == null) throw new ResponseStatusException(NOT_FOUND);
+      var c = Ai.json
+        .createObjectNode()
+        .put(
+          "id",
+          (uuid.getMostSignificantBits() ^ uuid.getLeastSignificantBits()) |
+            Long.MIN_VALUE
+        )
+        .put("finished", m.path("finished").asBoolean());
+      c.set("innings", m.path("innings"));
+      return c;
+    }
     var c = fixtures.card(series, match);
     if (
       !match.endsWith("-" + c.path("id").asLong())
     ) throw new ResponseStatusException(NOT_FOUND);
     return c;
+  }
+
+  final Map<String, Object> turns =
+    new java.util.concurrent.ConcurrentHashMap<>();
+  final java.util.concurrent.atomic.AtomicLong nextAi =
+    new java.util.concurrent.atomic.AtomicLong();
+
+  @GetMapping("/turn")
+  Object turn(
+    @PathVariable String series,
+    @PathVariable String match,
+    @RequestParam int innings
+  ) {
+    var game = card(series, match);
+    if (
+      !game.path("finished").asBoolean() ||
+      innings < 1 ||
+      innings > game.path("innings").size()
+    ) return Map.of();
+    String key = game.path("id").asText() + "/" + innings;
+    if (turns.containsKey(key)) return turns.get(key);
+    var overs = game
+      .path("innings")
+      .get(innings - 1)
+      .path("oversLog");
+    var list = new ArrayList<JsonNode>();
+    overs.forEach(list::add);
+    if (list.isEmpty()) return Map.of();
+    var events = list
+      .stream()
+      .sorted(
+        Comparator.comparingInt(
+          (JsonNode o) -> o.get(1).asInt() + 9 * o.get(2).asInt()
+        ).reversed()
+      )
+      .limit(8)
+      .map(
+        o ->
+          "Over " +
+          o.get(0).asInt() +
+          " · " +
+          o.get(1).asInt() +
+          " runs, " +
+          o.get(2).asInt() +
+          " wickets · " +
+          o.get(3).asInt() +
+          "/" +
+          o.get(4).asInt()
+      )
+      .toList();
+    long now = System.currentTimeMillis(),
+      due = nextAi.get();
+    String result =
+      now >= due && nextAi.compareAndSet(due, now + 60000)
+        ? Ai.classify(
+            "Pick the most decisive cricket over. Return one zero-based digit only.",
+            events.toString()
+          )
+        : "";
+    boolean ai =
+      result.matches("[0-7]") && Integer.parseInt(result) < events.size();
+    var response = Map.of(
+      "text",
+      events.get(ai ? Integer.parseInt(result) : 0),
+      "ai",
+      ai
+    );
+    if (turns.size() < 500) turns.put(key, response);
+    return response;
   }
 
   @GetMapping("/chat")
@@ -149,6 +252,7 @@ class Fans {
       ? ""
       : Accounts.authenticate(db, token).email();
     String[] choice = { "" };
+    var mine = new TreeMap<Integer, Integer>();
     db.query(
       "select fans.email,nickname,innings,ov,bucket from fixture_picks join fans using(email) where fixture=?",
       rs -> {
@@ -174,6 +278,10 @@ class Fans {
               Integer::sum
             );
             names.put(key, rs.getString(2));
+            if (email.equals(key)) mine.put(
+              n * 10000 + over,
+              Match.points(bucket, o.get(1).asInt())
+            );
             break;
           }
         }
@@ -187,7 +295,20 @@ class Fans {
       .limit(50)
       .map(e -> Map.of("name", names.get(e.getKey()), "points", e.getValue()))
       .toList();
+    int best = 0,
+      count = 0,
+      last = 0;
+    for (var p : mine.entrySet()) {
+      count = p.getValue() == 10 ? (last + 1 == p.getKey() ? count + 1 : 1) : 0;
+      last = p.getKey();
+      best = Math.max(best, count);
+    }
     return Map.of(
+      "best",
+      best,
+      "leader",
+      totals.getOrDefault(email, 0) > 0 &&
+        totals.get(email).equals(Collections.max(totals.values())),
       "next",
       next,
       "innings",

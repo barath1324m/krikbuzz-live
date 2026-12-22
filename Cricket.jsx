@@ -1,4 +1,12 @@
 import React, { useState, useEffect } from "react";
+import {
+  Ground,
+  Start,
+  useStream,
+  mergeFixtures,
+  dateIST,
+  upcoming,
+} from "./Ground.jsx";
 import Demo from "./Demo.jsx";
 import {
   Header,
@@ -24,7 +32,7 @@ const dateLabel = (d) =>
     year: "numeric",
     timeZone: "Asia/Kolkata",
   });
-function Card({ match: m, history, open, saved, toggle }) {
+function Card({ match: m, history, open, saved, toggle, now }) {
   return (
     <section className="fixture panel">
       <div className="row meta">
@@ -38,11 +46,13 @@ function Card({ match: m, history, open, saved, toggle }) {
                 : ""
           }
         >
-          {m.finished
-            ? "MATCH OVER"
-            : m.coverage === "unavailable"
-              ? "NO LIVE COVERAGE"
-              : "● LIVE"}
+          {m.scheduled
+            ? "UPCOMING"
+            : m.finished
+              ? "MATCH OVER"
+              : m.coverage === "unavailable"
+                ? "NO LIVE COVERAGE"
+                : "● LIVE"}
         </span>
         {history && dateLabel(m.date)}
         <div className="grow" />
@@ -62,21 +72,41 @@ function Card({ match: m, history, open, saved, toggle }) {
           </div>
         </div>
       ))}
-      <p>
-        {m.finished && /^match over$/i.test(m.status)
-          ? "Final score"
-          : m.status || "Score pending"}
-      </p>
-      <button className="openCard" onClick={() => open(m)}>
-        {m.finished ? "Full scorecard" : "Match details"}{" "}
-        <ChevronRight size={15} />
-      </button>
-      <Media match={m} />
+      {m.scheduled ? (
+        <Start m={m} now={now} />
+      ) : (
+        <>
+          {" "}
+          <p>
+            {m.finished && /^match over$/i.test(m.status)
+              ? "Final score"
+              : m.status || "Score pending"}
+          </p>
+          <button className="openCard" onClick={() => open(m)}>
+            {m.finished ? "Full scorecard" : "Match details"}{" "}
+            <ChevronRight size={15} />
+          </button>
+          <Media match={m} />
+        </>
+      )}
     </section>
   );
 }
 
 export default function Cricket({ history, view }) {
+  const schedule = view === "schedule",
+    ipl = view === "ipl";
+  const [backup, calendar] = useState([]),
+    [now, clock] = useState(Date.now);
+  useEffect(() => {
+    if (!schedule) return;
+    fetch("/calendar.json")
+      .then((r) => r.json())
+      .then(calendar)
+      .catch(() => {});
+    const t = setInterval(() => clock(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, [schedule]);
   const [saved, favorite] = useState(() => read("savedMatches", {}));
   function toggle(m) {
     const next = { ...saved };
@@ -91,7 +121,7 @@ export default function Cricket({ history, view }) {
   const [results, setResults] = useState([]);
   const [confirmed, confirm] = useState({});
   useEffect(() => {
-    if (history || import.meta.env.VITE_API_ORIGIN) return;
+    if (history || schedule || ipl || import.meta.env.VITE_API_ORIGIN) return;
     const controller = new AbortController();
     async function recent() {
       try {
@@ -120,17 +150,38 @@ export default function Cricket({ history, view }) {
   const [data, set] = useState(null),
     [busy, loading] = useState(true),
     [failed, error] = useState(false);
-  const key = history ? "history" + (day ? "?date=" + day : "") : "live";
+  const stream = useStream(
+    !history && !ipl && data?.source === "CricketData",
+    (payload) => {
+      set((old) => (old?.checked > payload.checked ? old : payload));
+      error(false);
+      try {
+        localStorage.setItem("cricket4:live", JSON.stringify(payload));
+      } catch {}
+    },
+  );
+  const key = ipl
+    ? "ipl"
+    : history
+      ? "history" + (day ? "?date=" + day : "")
+      : "live";
   useEffect(() => {
     const controller = new AbortController();
     let timer;
     const cached = read("cricket4:" + key, null);
-    set(cached);
+    if (!stream.epoch && !ipl) set(cached);
     error(false);
     async function update() {
       loading(true);
       try {
         const options = { signal: controller.signal };
+        if (ipl) {
+          const matches = await fetch("/ipl/index.json", options).then((r) =>
+            r.json(),
+          );
+          set({ matches, source: "Cricsheet" });
+          return;
+        }
         let r;
         if (!history || (!day && import.meta.env.VITE_API_ORIGIN))
           r = await fetch(
@@ -157,7 +208,9 @@ export default function Cricket({ history, view }) {
           payload.matches = [...merged.values()];
         }
         if (controller.signal.aborted) return;
-        set(payload);
+        set((old) =>
+          !history && old?.checked > payload.checked ? old : payload,
+        );
         error(false);
         if (!day)
           try {
@@ -168,17 +221,23 @@ export default function Cricket({ history, view }) {
       } finally {
         if (!controller.signal.aborted) {
           loading(false);
-          if (!day) timer = setTimeout(update, history ? 180000 : 31000);
+          if ((!day || schedule) && !ipl)
+            timer = setTimeout(update, history ? 180000 : 31000);
         }
       }
     }
-    update();
+    if (!stream.pause) update();
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, retry]);
-  const byId = new Map((data?.matches || []).map((m) => [m.id, m]));
+  }, [key, retry, stream.epoch, stream.pause]);
+  const byId = new Map(
+    (schedule
+      ? mergeFixtures(data?.matches || [], backup)
+      : data?.matches || []
+    ).map((m) => [m.id, m]),
+  );
   for (const m of results) if (m.date === today()) byId.set(m.id, m);
   useEffect(() => {
     if (!Object.keys(saved).length) return;
@@ -213,21 +272,29 @@ export default function Cricket({ history, view }) {
         ? { ...m, finished: true, status: confirmed[m.id] }
         : m,
     )
+    .filter((m) =>
+      schedule ? upcoming(m, now) : view === "saved" || !m.scheduled,
+    )
     .filter((m) => !history || (m.date && m.date <= (day || today())))
     .sort((a, b) =>
-      history
-        ? b.date.localeCompare(a.date)
-        : Number(a.finished) - Number(b.finished) ||
-          Number(b.teams.some((t) => t.score)) -
-            Number(a.teams.some((t) => t.score)) ||
-          Number(a.coverage === "unavailable") -
-            Number(b.coverage === "unavailable"),
+      schedule
+        ? (a.start || a.date + "T23:59").localeCompare(
+            b.start || b.date + "T23:59",
+          )
+        : history
+          ? b.date.localeCompare(a.date)
+          : Number(a.finished) - Number(b.finished) ||
+            Number(b.teams.some((t) => t.score)) -
+              Number(a.teams.some((t) => t.score)) ||
+            Number(a.coverage === "unavailable") -
+              Number(b.coverage === "unavailable"),
     );
   const rows = matches.filter(
     (m) =>
       (view !== "live" || !m.finished) &&
       (view !== "highlights" || m.finished) &&
       (!format || m.format === format) &&
+      (!schedule || !day || dateIST(m) === day) &&
       [m.series, m.venue, m.title, ...m.teams.flatMap((t) => [t.name, t.short])]
         .join(" ")
         .toLowerCase()
@@ -237,6 +304,10 @@ export default function Cricket({ history, view }) {
     <>
       <Header view={view} />
       <main className="wrap listing">
+        <div className="tourLinks">
+          <a href="#schedule">Upcoming schedule</a>
+          <a href="#ipl">IPL 2026 · Replays</a>
+        </div>
         {view === "home" && !(failed && !data) && (
           <a className="demoLink" href="#demo">
             Live demo · India vs Australia → Predict, chat and follow every ball
@@ -256,6 +327,8 @@ export default function Cricket({ history, view }) {
         <div className="row">
           <h1>
             {{
+              schedule: "Upcoming matches · IST",
+              ipl: "IPL 2026 · Match archive",
               history: "Match results",
               live: "Live scores",
               saved: "Saved matches",
@@ -277,13 +350,33 @@ export default function Cricket({ history, view }) {
           {history &&
             data?.source === "CricketData" &&
             " · Recent results only"}
-          {data &&
+          {data?.checked &&
             " · Checked " + new Date(data.checked).toLocaleString("en-IN")}
+          {ipl && (
+            <>
+              {" "}
+              · Adapted from <a href="https://cricsheet.org/">Cricsheet</a>{" "}
+              under <a href="/ipl/LICENSE.txt">ODC-By 1.0</a>
+            </>
+          )}
           {!history &&
+            !ipl &&
             (data?.source
-              ? " · Delayed feed · 30-minute cache"
+              ? " · Delayed feed · " +
+                stream.status +
+                (data.next > Date.now()
+                  ? " · Next check " +
+                    new Date(data.next).toLocaleTimeString("en-IN")
+                  : "")
               : " · Refreshes every 31s")}
         </p>
+        {data?.source === "CricketData" &&
+          Date.now() - data.checked > 3700000 && (
+            <p role="alert">
+              Saved feed · live coverage is delayed. Check the timestamp before
+              relying on these scores.
+            </p>
+          )}
         {failed && (
           <p role="alert">
             {data
@@ -314,6 +407,19 @@ export default function Cricket({ history, view }) {
                 <option key={f}>{f}</option>
               ))}
           </select>
+          {schedule && (
+            <label>
+              <CalendarDays size={16} />
+              Date
+              <input
+                type="date"
+                min={today()}
+                aria-label="Fixture date"
+                value={day}
+                onChange={(e) => date(e.target.value)}
+              />
+            </label>
+          )}
           {history && (
             <label>
               <CalendarDays size={16} />
@@ -334,7 +440,7 @@ export default function Cricket({ history, view }) {
             </label>
           )}
         </div>
-        {data && (
+        {(data || schedule) && (
           <p>
             {rows.length} {rows.length === 1 ? "match" : "matches"}{" "}
             {history &&
@@ -348,17 +454,19 @@ export default function Cricket({ history, view }) {
         {!data && busy && (
           <p className="empty">Loading {history ? "results" : "scores"}…</p>
         )}
-        {data && !rows.length && (
+        {(data || schedule) && !rows.length && (
           <p className="panel empty">
-            {view === "saved" && !matches.length
-              ? "Star a match on Home to save it here."
-              : view === "live" && !matches.some((m) => !m.finished)
-                ? "No matches live right now."
-                : matches.length
-                  ? "No matches for those filters."
-                  : history
-                    ? "No results in this period."
-                    : "No matches live right now."}{" "}
+            {schedule
+              ? "No upcoming fixtures for this selection."
+              : view === "saved" && !matches.length
+                ? "Star a match on Home to save it here."
+                : view === "live" && !matches.some((m) => !m.finished)
+                  ? "No matches live right now."
+                  : matches.length
+                    ? "No matches for those filters."
+                    : history
+                      ? "No results in this period."
+                      : "No matches live right now."}{" "}
             <a href="#history">{!history && "View recent results"}</a>
           </p>
         )}
@@ -367,6 +475,7 @@ export default function Cricket({ history, view }) {
             <Card
               key={m.id}
               match={m}
+              now={now}
               history={history}
               open={open}
               saved={!!saved[m.id]}
@@ -395,6 +504,7 @@ export default function Cricket({ history, view }) {
         </p>
         {selected && (
           <Scorecard
+            stream={stream}
             match={matches.find((m) => m.id === selected.id) || selected}
             onFinish={confirm}
             history={history}
@@ -607,11 +717,12 @@ function Stats({ labels, rows, bat = false }) {
   );
 }
 
-function Scorecard({ match: m, history, close, onFinish }) {
+function Scorecard({ match: m, history, close, onFinish, stream }) {
   const dialog = React.useRef(null);
-  const provider = m.source === "CricketData";
+  const archive = m.source === "Cricsheet";
+  const provider = archive || m.source === "CricketData";
   const path = provider ? "cricketdata/" + m.id : m.card;
-  const [card, set] = useState(null),
+  const [detail, set] = useState(null),
     [failed, error] = useState(false),
     [loading, busy] = useState(true),
     [retry, refresh] = useState(0);
@@ -628,10 +739,17 @@ function Scorecard({ match: m, history, close, onFinish }) {
       try {
         const options = { signal: controller.signal };
         let response = await fetch(
-          provider ? "/cards/" + m.id + ".json" : "/api/cricket/card/" + m.card,
+          provider
+            ? (archive ? "/ipl/" : "/cards/") + m.id + ".json"
+            : "/api/cricket/card/" + m.card,
           options,
         );
-        if (provider && !response.ok)
+        if (
+          provider &&
+          !archive &&
+          (!response.ok ||
+            !response.headers.get("content-type")?.includes("json"))
+        )
           response = await fetch(
             (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores/" + m.id,
             options,
@@ -657,7 +775,8 @@ function Scorecard({ match: m, history, close, onFinish }) {
           const stored = read("lastCard", null);
           if (stored?.path === path) set((old) => old || stored.result);
           error(true);
-          if (!provider) timer = setTimeout(update, 31000);
+          if (!provider || (!m.finished && !history))
+            timer = setTimeout(update, provider ? 300000 : 31000);
         }
       } finally {
         if (!controller.signal.aborted) busy(false);
@@ -669,6 +788,49 @@ function Scorecard({ match: m, history, close, onFinish }) {
       clearTimeout(timer);
     };
   }, [path, m.finished, retry, history]);
+  const samples = React.useRef(new Map());
+  const card = React.useMemo(() => {
+    if (!provider || archive || detail?.finished) return detail;
+    const latest = (m.innings || []).map((x) => {
+      const k = x.team + "/" + x.number,
+        rows = samples.current.get(k) || [],
+        last = rows.at(-1);
+      if (
+        !last ||
+        last.score !== x.runs ||
+        last.wickets !== x.wickets ||
+        last.legal !== x.balls
+      ) {
+        rows.push({
+          score: x.runs,
+          wickets: x.wickets,
+          over: x.overs,
+          legal: x.balls,
+          runs: last ? Math.max(0, x.runs - last.score) : 0,
+          wicket: last && x.wickets > last.wickets,
+        });
+        samples.current.set(k, rows);
+      }
+      const exact = detail?.innings.find(
+        (v) =>
+          v.team === x.team &&
+          v.runs === x.runs &&
+          v.balls === x.balls &&
+          v.wickets === x.wickets,
+      );
+      return { ...(exact || x), samples: rows.slice() };
+    });
+    return {
+      recent: [],
+      squads: [],
+      ...detail,
+      source: m.source,
+      finished: m.finished,
+      status: m.status,
+      checked: m.checked || detail?.checked || Date.now(),
+      innings: latest.length ? latest : detail?.innings || [],
+    };
+  }, [m, detail]);
   const innings = card?.innings || [];
   const active = index ?? (history ? 0 : innings.length - 1);
   const i = innings[active];
@@ -746,12 +908,14 @@ function Scorecard({ match: m, history, close, onFinish }) {
             {card?.toss && "Toss won by " + card.toss}
             {card?.player && " · Player of the match: " + card.player}
           </p>
-          {card && (
+          {card?.checked && (
             <small>
               {card.source && card.source + " · "}Checked{" "}
               {new Date(card.checked).toLocaleString("en-IN")}
               {!history && !m.finished && !card.finished
-                ? " · Updates every 31s"
+                ? provider
+                  ? " · Delayed feed"
+                  : " · Updates every 31s"
                 : ""}
             </small>
           )}
@@ -783,6 +947,7 @@ function Scorecard({ match: m, history, close, onFinish }) {
                 {[
                   running ? "Live" : "Overview",
                   "Scorecard",
+                  "Stadium",
                   "Commentary",
                   "Overs",
                   "Partnerships",
@@ -791,30 +956,30 @@ function Scorecard({ match: m, history, close, onFinish }) {
                   "Predictions",
                   "Fan chat",
                   "Ask the match",
-                ]
-                  .filter(
-                    (t) =>
-                      !provider || !["Predictions", "Fan chat"].includes(t),
-                  )
-                  .map((t) => (
-                    <button
-                      key={t}
-                      aria-pressed={
-                        tab === t || (tab === "Live" && t === "Overview")
-                      }
-                      onClick={() => show(t)}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                ].map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={
+                      tab === t || (tab === "Live" && t === "Overview")
+                    }
+                    onClick={() => show(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
               </div>
               {["Fan chat", "Ask the match", "Predictions"].includes(tab) ? (
                 <FanPanel
                   key={tab + active}
-                  path={m.card}
+                  path={path}
                   card={card}
                   tab={tab}
                   i={i}
+                />
+              ) : tab === "Stadium" && i ? (
+                <Ground
+                  key={i.team + i.number}
+                  {...{ m, i, card, stream, path }}
                 />
               ) : tab === "Squads" ? (
                 <Squads card={card} />

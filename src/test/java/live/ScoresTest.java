@@ -7,6 +7,44 @@ import org.junit.jupiter.api.Test;
 class ScoresTest {
 
   @Test
+  void liveAndScheduledScores() throws Exception {
+    var raw = (com.fasterxml.jackson.databind.node.ObjectNode) Ai.json.readTree(
+      """
+      {"id":"game","series":"IPL","dateTimeGMT":"2026-05-31T14:00:00","ms":"fixture","t1":"Gujarat Titans [GT]","t2":"Royal Challengers Bengaluru [RCB]"}
+      """
+    );
+    var schedule = Scores.compact(raw);
+    assertTrue(schedule.path("scheduled").asBoolean());
+    assertEquals("2026-05-31T14:00:00Z", schedule.path("start").asText());
+    raw.put("ms", "live").put("t1s", "99/3 (12.5 Ov)");
+    var current = Scores.compact(raw);
+    assertFalse(current.path("scheduled").asBoolean());
+    assertEquals(77, current.at("/innings/0/balls").asInt());
+    assertEquals("GT", current.at("/teams/0/short").asText());
+    assertEquals(180000, Scores.interval(true, false, true, 1));
+    assertEquals(300000, Scores.interval(true, false, false, 1));
+    assertTrue(Scores.interval(true, false, true, 80) > 300000);
+  }
+
+  @Test
+  void budgetSurvivesRestart() {
+    var db = new org.springframework.jdbc.core.JdbcTemplate(
+      new org.springframework.jdbc.datasource.DriverManagerDataSource(
+        "jdbc:h2:mem:budget;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "sa",
+        ""
+      )
+    );
+    var a = new Scores(db, new ScoreStream());
+    a.init();
+    assertTrue(a.reserve("list", 100, 1));
+    var b = new Scores(db, new ScoreStream());
+    b.init();
+    assertFalse(b.reserve("list", 101, 1));
+    assertTrue(b.reserve("list", 86400101, 1));
+  }
+
+  @Test
   void detailedScorecard() throws Exception {
     var game = Ai.json.readTree(
       """

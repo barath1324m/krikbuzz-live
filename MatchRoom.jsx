@@ -209,6 +209,8 @@ function answer(q, i, card) {
     return best[0] + " has " + best[4] + " wickets.";
   if (/run rate/i.test(q) && i?.balls) return rate(i) + " runs per over.";
   if (/target/i.test(q) && i?.target) return "Target " + i.target;
+  if (/top scorer|most runs|highest scorer|best bowler|most wickets/i.test(q))
+    return "Player figures are unavailable for this innings.";
   if (/score|wickets/i.test(q) && i)
     return (
       i.team + " " + i.runs + "/" + i.wickets + " after " + i.overs + " overs."
@@ -309,6 +311,17 @@ export function FanPanel({ card, path, tab, i }) {
             </p>
           )}
           <h3>Leaderboard</h3>
+          {token && board && (
+            <p>
+              Best streak · {board.best || 0}{" "}
+              {board.best >= 5
+                ? "🔥 Hot streak"
+                : board.best >= 2
+                  ? "🏅 Perfect Predictor"
+                  : ""}{" "}
+              {board.leader ? "🏆 Match leader" : ""}
+            </p>
+          )}
           {board?.leaders.length ? (
             board.leaders.map((p, k) => (
               <div className="row rank" key={k}>
@@ -323,6 +336,25 @@ export function FanPanel({ card, path, tab, i }) {
         </>
       ) : tab === "Fan chat" ? (
         <>
+          <div className="row">
+            {["🔥", "👏", "💚", "😮"].map((text) => (
+              <button
+                disabled={!token}
+                key={text}
+                onClick={async () => {
+                  try {
+                    await call(base + "chat", { text }, token);
+                    set(await call(base + "chat"));
+                    warn("");
+                  } catch (e) {
+                    warn(e.message);
+                  }
+                }}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
           <div className="matchChat" role="log">
             {messages.length ? (
               messages
@@ -330,7 +362,16 @@ export function FanPanel({ card, path, tab, i }) {
                 .reverse()
                 .map((m, k) => (
                   <p key={k}>
-                    <strong>{m.name}</strong> {m.text}
+                    <strong>{m.name}</strong>{" "}
+                    <span
+                      className={
+                        k === 0 && ["🔥", "👏", "💚", "😮"].includes(m.text)
+                          ? "fanReaction"
+                          : ""
+                      }
+                    >
+                      {m.text}
+                    </span>
                   </p>
                 ))
             ) : (

@@ -276,7 +276,7 @@ function Graph({ rows }) {
     </details>
   );
 }
-function cheer(ctx) {
+export function cheer(ctx) {
   if (!ctx) return;
   const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
     samples = buffer.getChannelData(0);

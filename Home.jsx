@@ -5,6 +5,7 @@ import {
   House,
   Radio,
   History,
+  CalendarDays,
   Star,
   Clapperboard,
   ChevronLeft,
@@ -57,6 +58,7 @@ export function Photo({ path, name = "", player = false }) {
 const nav = [
   ["home", "Home", House],
   ["live", "Live scores", Radio],
+  ["schedule", "Schedule", CalendarDays],
   ["demo", "Live demo", Radio],
   ["history", "Match history", History],
   ["saved", "Saved", Star],
