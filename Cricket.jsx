@@ -56,7 +56,7 @@ function Card({ match: m, history, open, saved, toggle, now }) {
         </span>
         {history && dateLabel(m.date)}
         <div className="grow" />
-        {m.title}
+        {m.title !== m.format && !m.series?.endsWith(m.title) ? m.title : ""}
         <Save match={m} saved={saved} toggle={toggle} />
       </div>
       <h3>{m.series}</h3>
@@ -204,7 +204,7 @@ export default function Cricket({ history, view }) {
             payload.matches.filter((m) => m.finished).map((m) => [m.id, m]),
           );
           for (const game of Object.values(archive))
-            if (!merged.has(game.id)) merged.set(game.id, game);
+            merged.set(game.id, { ...merged.get(game.id), ...game });
           payload.matches = [...merged.values()];
         }
         if (controller.signal.aborted) return;
@@ -284,6 +284,11 @@ export default function Cricket({ history, view }) {
         : history
           ? b.date.localeCompare(a.date)
           : Number(a.finished) - Number(b.finished) ||
+            Number(/\b(ipl|indian premier league)\b/i.test(b.series)) -
+              Number(/\b(ipl|indian premier league)\b/i.test(a.series)) ||
+            (a.finished && b.finished && a.date && b.date
+              ? b.date.localeCompare(a.date)
+              : 0) ||
             Number(b.teams.some((t) => t.score)) -
               Number(a.teams.some((t) => t.score)) ||
             Number(a.coverage === "unavailable") -
@@ -295,7 +300,13 @@ export default function Cricket({ history, view }) {
       (view !== "highlights" || m.finished) &&
       (!format || m.format === format) &&
       (!schedule || !day || dateIST(m) === day) &&
-      [m.series, m.venue, m.title, ...m.teams.flatMap((t) => [t.name, t.short])]
+      [
+        m.series,
+        /indian premier league/i.test(m.series) ? "IPL" : "",
+        m.venue,
+        m.title,
+        ...m.teams.flatMap((t) => [t.name, t.short]),
+      ]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
@@ -307,6 +318,14 @@ export default function Cricket({ history, view }) {
         <div className="tourLinks">
           <a href="#schedule">Upcoming schedule</a>
           <a href="#ipl">IPL 2026 · Replays</a>
+          {(schedule || view === "live") && (
+            <button
+              aria-pressed={query === "IPL"}
+              onClick={() => search(query === "IPL" ? "" : "IPL")}
+            >
+              IPL only
+            </button>
+          )}
         </div>
         {view === "home" && !(failed && !data) && (
           <a className="demoLink" href="#demo">
@@ -818,7 +837,10 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
           v.balls === x.balls &&
           v.wickets === x.wickets,
       );
-      return { ...(exact || x), samples: rows.slice() };
+      return {
+        ...(exact || x),
+        samples: x.samples?.length >= rows.length ? x.samples : rows.slice(),
+      };
     });
     return {
       recent: [],
@@ -850,7 +872,8 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
       <div className="sheetHead row">
         <div>
           <small>
-            {m.series} · {m.title}
+            {m.series}
+            {m.series?.endsWith(m.title) ? "" : " · " + m.title}
           </small>
           <h2 id="matchTitle">{m.teams.map((t) => t.name).join(" vs ")}</h2>
         </div>
@@ -878,7 +901,7 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
       >
         <div className="sheetBody">
           <small>
-            {m.venue} · {dateLabel(m.date)}
+            {m.venue || "Venue unavailable"} · {dateLabel(m.date)}
           </small>
           <div className="summary" aria-live="polite">
             {(card?.scores?.some((t) => t.score) ? card.scores : m.teams).map(

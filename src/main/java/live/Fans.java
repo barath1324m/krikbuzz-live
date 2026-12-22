@@ -32,7 +32,7 @@ class Fans {
         throw new ResponseStatusException(NOT_FOUND);
       }
       JsonNode m = scores.find(match);
-      if (m == null) {
+      if (m == null || m.path("finished").asBoolean()) {
         for (String folder : List.of("cards", "ipl")) {
           var file = new org.springframework.core.io.ClassPathResource(
             "static/" + folder + "/" + uuid + ".json"

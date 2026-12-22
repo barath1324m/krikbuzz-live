@@ -4,6 +4,7 @@ const base = process.env.BASE || "https://krikbuzz-live-api-keby.onrender.com";
 const { matches } = await (await fetch(base + "/api/scores")).json();
 const { matches: history } = await load(
   matches
+    .filter((m) => m.finished)
     .map((m) => m.date)
     .sort()
     .at(-1)
@@ -45,7 +46,12 @@ for (const m of matches) {
   }
   const file = "public/cards/" + m.id + ".json";
   if (await fs.stat(file).catch(() => null)) {
-    index[m.id] = m;
+    index[m.id] ??= {
+      ...m,
+      venue: m.venue || candidates[0].venue,
+      title: candidates[0].title,
+      series: m.series || candidates[0].series,
+    };
     continue;
   }
   try {
@@ -62,7 +68,12 @@ for (const m of matches) {
       file,
       JSON.stringify({ ...card, source: "ESPNcricinfo", fixture: m.id }),
     );
-    index[m.id] = m;
+    index[m.id] ??= {
+      ...m,
+      venue: m.venue || candidates[0].venue,
+      title: candidates[0].title,
+      series: m.series || candidates[0].series,
+    };
     console.log(
       m.teams[0].short,
       card.innings.map((i) => i.bat.length + "/" + i.bowl.length).join(" "),

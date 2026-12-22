@@ -52,6 +52,51 @@ class Scores {
     }
   }
 
+  // Preserve observations across refreshes without manufacturing missing balls.
+  static void observations(JsonNode previous, JsonNode current) {
+    if (current.path("scheduled").asBoolean()) return;
+    for (var line : current.path("innings")) {
+      var i = (com.fasterxml.jackson.databind.node.ObjectNode) line;
+      var samples = i.putArray("samples");
+      if (previous != null) for (var old : previous.path("innings")) {
+        if (
+          !old.path("team").equals(i.path("team")) ||
+          !old.path("number").equals(i.path("number"))
+        ) continue;
+        for (var sample : old.path("samples"))
+          if (
+            sample.path("legal").asInt() <= i.path("balls").asInt() &&
+            sample.path("score").asInt() <= i.path("runs").asInt()
+          ) samples.add(sample);
+      }
+      var last = samples.path(samples.size() - 1);
+      if (
+        !last.path("score").equals(i.path("runs")) ||
+        !last.path("wickets").equals(i.path("wickets")) ||
+        !last.path("legal").equals(i.path("balls"))
+      ) {
+        samples
+          .addObject()
+          .put("score", i.path("runs").asInt())
+          .put("wickets", i.path("wickets").asInt())
+          .put("over", i.path("overs").asText())
+          .put("legal", i.path("balls").asInt())
+          .put(
+            "runs",
+            last.isMissingNode()
+              ? 0
+              : i.path("runs").asInt() - last.path("score").asInt()
+          )
+          .put(
+            "wicket",
+            !last.isMissingNode() &&
+              i.path("wickets").asInt() > last.path("wickets").asInt()
+          );
+      }
+      while (samples.size() > 120) samples.remove(0);
+    }
+  }
+
   boolean reserve(String kind, long now, int cap) {
     db.update("delete from score_budget where stamp<?", now - 86400000);
     if (
@@ -299,6 +344,18 @@ class Scores {
           next,
           now + (oldest + 86400000 - now) / (87 - used)
         );
+      }
+      var prior = new HashMap<String, JsonNode>();
+      if (saved != null) for (var m : saved.path("matches"))
+        prior.put(m.path("id").asText(), m);
+      for (var entry : map.entrySet()) {
+        var old = prior.get(entry.getKey());
+        if (
+          !entry.getValue().path("finished").asBoolean() ||
+          (old != null &&
+            (!old.path("finished").asBoolean() ||
+              old.at("/innings/0/samples").isArray()))
+        ) observations(old, entry.getValue());
       }
       for (var m : map.values())
         ((com.fasterxml.jackson.databind.node.ObjectNode) m).put(

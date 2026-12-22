@@ -24,10 +24,16 @@ export function mergeFixtures(feed, backup) {
       .map((t) => (t[field] || t.name).toLowerCase().replace(/[^a-z0-9]/g, ""))
       .sort()
       .join("|");
+  const meta = new Map(backup.map((m) => [key(m, "name"), m]));
   const names = new Set(feed.map((m) => key(m, "name"))),
     codes = new Set(feed.map((m) => key(m, "short")));
   return [
-    ...feed,
+    ...feed.map((m) => {
+      const extra = meta.get(key(m, "name"));
+      return extra
+        ? { ...m, venue: m.venue || extra.venue, title: extra.title }
+        : m;
+    }),
     ...backup.filter(
       (m) => !names.has(key(m, "name")) && !codes.has(key(m, "short")),
     ),

@@ -20,6 +20,12 @@ class ScoresTest {
     var current = Scores.compact(raw);
     assertFalse(current.path("scheduled").asBoolean());
     assertEquals(77, current.at("/innings/0/balls").asInt());
+    Scores.observations(null, current);
+    var later = Scores.compact(raw.put("t1s", "116/4 (14.3 Ov)"));
+    Scores.observations(current, later);
+    assertEquals(2, later.at("/innings/0/samples").size());
+    assertEquals(17, later.at("/innings/0/samples/1/runs").asInt());
+    assertTrue(later.at("/innings/0/samples/1/wicket").asBoolean());
     assertEquals("GT", current.at("/teams/0/short").asText());
     assertEquals(180000, Scores.interval(true, false, true, 1));
     assertEquals(300000, Scores.interval(true, false, false, 1));
