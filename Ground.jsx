@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Download, Clock, CalendarPlus } from "lucide-react";
 import { call } from "./MatchRoom.jsx";
 import { MatchDay, Fan } from "./Fan.jsx";
+import Moment from "./Moment.jsx";
+import { Photo } from "./Home.jsx";
 import { cheer } from "./Stadium.jsx";
 
 const india = { timeZone: "Asia/Kolkata" };
@@ -354,17 +356,23 @@ export function Ground({ m, i, card, stream, path, ask }) {
       navigator.serviceWorker.ready.then((r) =>
         r.showNotification("Wicket · " + i.team, { body: line }),
       );
-    const timer = setTimeout(() => show(""), 1100);
+    const timer = setTimeout(() => show(""), at != null ? 1100 : 1850);
     return () => clearTimeout(timer);
-  }, [b.score, b.wickets, b.over]);
+  }, [b.score, b.wickets, b.over, n]);
   return (
     <div className="demo ground">
       <MatchDay game={m} text={m.series + " · " + line} onAsk={ask} />
       <div className={"pitch " + (motion ? "motion" : "")}>
         <div className="between">
-          <div className="eyebrow">
-            {at != null ? "REPLAY" : card.finished ? "FINAL" : "LATEST"}　/　
-            {i.team}
+          <div className="badgeLine">
+            <Photo
+              name={i.team}
+              path={m.teams.find((t) => t.name === i.team)?.logo}
+            />
+            <div className="eyebrow">
+              {at != null ? "REPLAY" : card.finished ? "FINAL" : "LATEST"}　/　
+              {i.team}
+            </div>
           </div>
           <button
             aria-label="Download score image"
@@ -406,19 +414,7 @@ export function Ground({ m, i, card, stream, path, ask }) {
             ))}
           </div>
         )}
-        {flash && (
-          <div
-            className={
-              "flash " + (b.wicket ? "red" : b.boundary === 4 ? "green" : "")
-            }
-          >
-            {flash}
-            {motion &&
-              Array.from({ length: 16 }, (_, k) => (
-                <u key={k} style={{ "--a": k * 22 + "deg" }} />
-              ))}
-          </div>
-        )}
+        <Moment key={"effect" + n} label={flash} ball={b} fast={at != null} />
       </div>
       <div className="controls">
         <select

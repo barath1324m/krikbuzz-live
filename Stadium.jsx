@@ -11,6 +11,8 @@ import {
   Rewind,
   Trophy,
 } from "lucide-react";
+import Moment from "./Moment.jsx";
+import { Photo } from "./Home.jsx";
 import { MatchDay } from "./Fan.jsx";
 import { call } from "./MatchRoom.jsx";
 const root = "/api/matches/demo/";
@@ -357,6 +359,12 @@ export function Stadium({
   );
   useEffect(() => {
     const fresh = prev.current + 1 === live.seq;
+    if (snapshot) {
+      prev.current = live.seq;
+      show(playing ? event(rows, names) : "");
+      const timer = setTimeout(() => show(""), 1100);
+      return () => clearTimeout(timer);
+    }
     prev.current = live.seq;
     show("");
     if (!fresh || snapshot || status !== "Live" || document.hidden) return;
@@ -374,7 +382,8 @@ export function Stadium({
         tell(
           "No voice installed for this language. Text commentary is available.",
         );
-        return;
+        const clear = setTimeout(() => show(""), 1850);
+        return () => clearTimeout(clear);
       }
       speech.cancel();
       const u = new SpeechSynthesisUtterance(
@@ -395,7 +404,7 @@ export function Stadium({
     }
     const t = setTimeout(() => show(""), 1850);
     return () => clearTimeout(t);
-  }, [live.seq]);
+  }, [snapshot ? b.seq : live.seq, snapshot]);
   const p = chance(b),
     first = stream.find((x) => x.innings === b.innings - 1 && x.ended);
   return (
@@ -437,7 +446,11 @@ export function Stadium({
               T20 DEMO　/　
               {snapshot ? "REPLAY" : "INNINGS " + (b.target ? 2 : 1)}
             </div>
-            <h1>India vs Australia</h1>
+            <h1 className="matchNames">
+              <Photo name="India" />
+              India vs Australia
+              <Photo name="Australia" />
+            </h1>
           </div>
           <button
             title="Download share card"
@@ -519,21 +532,12 @@ export function Stadium({
                   : 6 - (live.legal % 6) + " legal balls to over end")}
           </div>
         )}
-        {flash && !snapshot && (
-          <div
-            className={
-              "flash " + (b.wicket ? "red" : b.runs === 4 ? "green" : "")
-            }
-            key={b.seq}
-          >
-            {b.wicket && <i>╱┃╲ </i>}
-            {flash}
-            {motion &&
-              Array.from({ length: 22 }, (_, i) => (
-                <u key={i} style={{ "--a": i * 16 + "deg" }} />
-              ))}
-          </div>
-        )}
+        <Moment
+          key={"effect" + b.seq}
+          label={flash}
+          ball={b}
+          fast={!!snapshot}
+        />
         {emoji && (
           <div className="float" key={latest.stamp}>
             {emoji}

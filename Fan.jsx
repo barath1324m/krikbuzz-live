@@ -288,6 +288,11 @@ function Profile() {
                   style={{ background: bg, color: fg }}
                   onClick={() => change({ club: code })}
                 >
+                  {code === "KB" ? (
+                    <img alt="" src="/ball.svg" width="42" height="42" />
+                  ) : (
+                    <Photo name={name} />
+                  )}{" "}
                   {code}
                 </button>
               ))}

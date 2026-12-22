@@ -35,7 +35,7 @@ self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (
     u.origin !== location.origin ||
-    !/^\/(assets\/|ipl\/|cards\/|calendar.json|ground.png|ball.svg|manifest.webmanifest|$)/.test(
+    !/^\/(assets\/|crests\/|ipl\/|cards\/|calendar.json|ground.png|ball.svg|manifest.webmanifest|$)/.test(
       u.pathname,
     )
   )

@@ -17,6 +17,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { ThemeButton, Fan } from "./Fan.jsx";
+import crests from "./crests.json";
 import { Account } from "./MatchRoom.jsx";
 
 export function read(key, initial) {
@@ -26,9 +27,21 @@ export function read(key, initial) {
     return initial;
   }
 }
+const logoFiles = new Map(
+  Object.entries({
+    ...crests,
+    India: "bcci.svg",
+    "India Women": "bcci.svg",
+    "Australia Women": crests.Australia,
+    "Royal Challengers Bangalore": crests["Royal Challengers Bengaluru"],
+  }).map(([k, v]) => [k.toLowerCase(), v]),
+);
 export function Photo({ path, name = "", player = false }) {
   const [failed, fail] = useState(false);
-  useEffect(() => fail(false), [path]);
+  const code = name.trim().toLowerCase();
+  const file = !player && logoFiles.get(code);
+  const mark = file && file.endsWith(".svg");
+  useEffect(() => fail(false), [path, file]);
   const badge =
     !player &&
     typeof path === "string" &&
@@ -36,17 +49,19 @@ export function Photo({ path, name = "", player = false }) {
   const valid =
     typeof path === "string" && path.startsWith("/lsci/db/PICTURES/");
   return (
-    <span className={player ? "portrait" : "crest"}>
-      {(badge || valid) && !failed ? (
+    <span className={player ? "portrait" : "crest" + (mark ? " teamMark" : "")}>
+      {(file || badge || valid) && !failed ? (
         <img
           alt=""
           loading="lazy"
           referrerPolicy="no-referrer"
           src={
-            badge
-              ? path
-              : "https://img1.hscicdn.com/image/upload/f_auto,t_ds_square_w_160" +
-                path
+            file
+              ? "/crests/" + file
+              : badge
+                ? path
+                : "https://img1.hscicdn.com/image/upload/f_auto,t_ds_square_w_160" +
+                  path
           }
           onError={() => fail(true)}
         />

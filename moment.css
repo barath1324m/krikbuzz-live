@@ -1,0 +1,332 @@
+.demo .pitch .moment {
+  --hue: #64ffcb;
+  --deep: #03483c;
+  --length: 1.8s;
+  position: absolute;
+  isolation: isolate;
+  inset: auto 0 0;
+  display: grid;
+  place-items: center;
+  height: min(45%, 190px);
+  min-height: 112px;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(transparent, #041326e8 25%, var(--deep));
+  color: white;
+  z-index: 1;
+  container-type: inline-size;
+}
+.demo .pitch .moment.fast {
+  --length: 1.08s;
+}
+.demo .pitch .moment.gold {
+  --hue: #ffdf80;
+  --deep: #644004;
+}
+.demo .pitch .moment.six {
+  --hue: #e1b3ff;
+  --deep: #5420a3;
+}
+.demo .pitch .moment.out {
+  --hue: #ff918c;
+  --deep: #99182b;
+}
+.moment .rays {
+  position: absolute;
+  z-index: -2;
+  inset: -200%;
+  background: repeating-conic-gradient(
+    from 5deg at 50% 54%,
+    transparent 0deg 13deg,
+    var(--hue) 17deg 18deg,
+    transparent 22deg 28deg
+  );
+  opacity: 0.1;
+  mask-image: radial-gradient(ellipse 15% 14%, black, transparent);
+}
+.moment .salute {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 3cqw, 24px);
+  padding: 10px 12px 0;
+  max-width: 100%;
+  filter: drop-shadow(0 3px 4px #050720a8);
+}
+.moment .numeral,
+.moment .callout > div:first-child {
+  font: italic 1000 clamp(28px, 10cqw, 64px)/1 system-ui;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+.moment .numeral {
+  font-size: clamp(64px, 25cqw, 124px);
+  line-height: 0.96;
+  letter-spacing: -0.08em;
+  padding-right: 0.13em;
+  background: linear-gradient(160deg, #fff 14%, var(--hue) 60%, #fff);
+  background-clip: text;
+  color: transparent;
+}
+.moment.gold .numeral {
+  font-size: clamp(43px, 18cqw, 95px);
+}
+.moment.gold .callout > div:first-child,
+.moment.out .callout > div:first-child {
+  font-size: clamp(20px, 7.3cqw, 52px);
+}
+.moment .callout > div:last-child {
+  font-size: clamp(11px, 3.6cqw, 17px);
+  font-weight: 700;
+  color: var(--hue);
+  margin-top: 6px;
+  max-width: 56cqw;
+}
+.moment .wood {
+  width: clamp(60px, 24cqw, 104px);
+  overflow: visible;
+}
+.moment .laurel {
+  position: absolute;
+  top: 7%;
+  color: var(--hue);
+  filter: drop-shadow(0 0 8px #e3a122);
+}
+.moment .streak {
+  position: absolute;
+  z-index: -1;
+  width: 65%;
+  top: 70%;
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--hue));
+  transform: rotate(-10deg);
+  box-shadow: 0 2px 20px var(--hue);
+}
+.moment.six .streak {
+  transform: rotate(-32deg);
+}
+.streak i {
+  position: absolute;
+  right: -8px;
+  top: -9px;
+  width: 22px;
+  height: 22px;
+  background: radial-gradient(
+    circle at 32% 25%,
+    white,
+    #ffdce0 30%,
+    #e23960 60%
+  );
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+.moment .burst {
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  z-index: -1;
+}
+.moment .burst i {
+  position: absolute;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--hue);
+  box-shadow: 0 0 6px var(--hue);
+  opacity: 0;
+}
+.moment .burst i:nth-child(3n) {
+  background: white;
+  height: 6px;
+}
+.moment.gold .burst i {
+  width: 6px;
+  height: 10px;
+  border-radius: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.still) .motion .moment {
+    animation: momentFade var(--length) both;
+  }
+  .motion .moment .rays {
+    animation: flareSpin var(--length) ease-out both;
+  }
+  .motion .moment .salute {
+    animation: saluteIn 0.35s cubic-bezier(0.18, 0.8, 0.28, 1.25) both;
+  }
+  .motion .moment .streak {
+    animation: flyAcross calc(var(--length) * 0.7) ease-out both;
+  }
+  .motion .moment .burst i {
+    animation: scatter calc(var(--length) * 0.75) var(--wait)
+      cubic-bezier(0.1, 0.7, 0.4, 1) both;
+  }
+  .motion .moment .post,
+  .motion .moment .bail {
+    transform-box: fill-box;
+    transform-origin: bottom center;
+  }
+  .motion .moment .p0 {
+    animation: tipLeft 0.54s 0.24s both;
+  }
+  .motion .moment .p2 {
+    animation: tipRight 0.54s 0.24s both;
+  }
+  .motion .moment .strike {
+    animation: hitStump 0.55s ease-in both;
+  }
+  .motion .moment .b0 {
+    --dx: -45px;
+    --turn: -185deg;
+  }
+  .motion .moment .b1 {
+    --dx: 55px;
+    --turn: 200deg;
+  }
+  .motion .moment .bail {
+    animation: popBail 0.75s 0.23s ease-out both;
+  }
+  .motion .moment .laurel {
+    animation: crownDrop 0.45s both;
+  }
+}
+@keyframes momentFade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  81% {
+    opacity: 1;
+  }
+}
+@keyframes saluteIn {
+  from {
+    transform: translateY(24px) scale(0.67);
+    opacity: 0.2;
+  }
+}
+@keyframes flyAcross {
+  0% {
+    translate: -135% 50px;
+  }
+  100% {
+    translate: 145% -90px;
+  }
+}
+@keyframes flareSpin {
+  from {
+    transform: rotate(-28deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+@keyframes scatter {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--theta)) translateY(30px);
+  }
+  20%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--theta)) translateY(var(--radius)) rotate(155deg);
+  }
+}
+@keyframes tipLeft {
+  to {
+    transform: rotate(-23deg);
+  }
+}
+@keyframes tipRight {
+  to {
+    transform: rotate(18deg);
+  }
+}
+@keyframes hitStump {
+  0% {
+    transform: translate(-120px, 28px);
+  }
+  45% {
+    transform: translate(0, 0);
+  }
+  100% {
+    transform: translate(40px, 35px);
+  }
+}
+@keyframes popBail {
+  45% {
+    transform: translate(calc(var(--dx) * 0.5), -35px) rotate(var(--turn));
+  }
+  to {
+    transform: translate(var(--dx), 26px) rotate(calc(var(--turn) * 2));
+    opacity: 0;
+  }
+}
+@keyframes crownDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-25px) rotate(-16deg);
+  }
+}
+.demo .pitch .crest {
+  display: inline-grid;
+  float: none;
+  margin: 0;
+  vertical-align: middle;
+  width: 34px;
+  height: 34px;
+}
+.demo .pitch .crest span {
+  margin: 0;
+  color: #092339;
+}
+.crest.teamMark {
+  background: #0e2138;
+  box-shadow: inset 0 0 0 1px #fff2;
+  border-radius: 12px;
+  border: 0;
+}
+.crest.teamMark img {
+  padding: 2px;
+}
+.demo .pitch h1.matchNames {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: clamp(15px, 4.3vw, 22px);
+}
+.demo .pitch .badgeLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 78%;
+}
+.clubGrid button {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.clubGrid .crest.teamMark {
+  width: 46px;
+  height: 46px;
+  background: transparent;
+  box-shadow: none;
+}
+.crest.teamMark:has(img[src$="bcci.svg"]) {
+  background: #fff;
+}
+@media (max-width: 400px) {
+  .demo .pitch h1.matchNames .crest {
+    width: 26px;
+    height: 26px;
+  }
+  .demo .pitch h1.matchNames {
+    gap: 4px;
+    font-size: 14px;
+  }
+}
