@@ -1,6 +1,7 @@
 FROM node:24-bookworm-slim AS web
 WORKDIR /app
 COPY package*.json ./
+COPY finals.json ./
 RUN npm ci
 COPY Moment.jsx moment.css crests.json Fan.jsx fan.css Ground.jsx Stadium.jsx Demo.jsx demo.css index.html main.jsx Cricket.jsx MatchRoom.jsx Home.jsx fixtures.css style.css home.css vite.config.mjs ./
 COPY public public

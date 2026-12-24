@@ -50,7 +50,13 @@ class Voice {
     ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     limit();
     String boundary = "Krik" + UUID.randomUUID();
-    String format = "audio/mp4".equals(file.getContentType()) ? "mp4" : "webm";
+    String format = switch (
+      Objects.toString(file.getContentType(), "").split(";")[0]
+    ) {
+      case "audio/mp4" -> "mp4";
+      case "audio/wav", "audio/x-wav" -> "wav";
+      default -> "webm";
+    };
     String start =
       "--" +
       boundary +

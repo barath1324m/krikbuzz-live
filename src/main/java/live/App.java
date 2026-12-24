@@ -4,8 +4,10 @@ import static org.springframework.http.HttpStatus.*;
 
 import com.fasterxml.jackson.databind.*;
 import jakarta.annotation.PostConstruct;
+import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.zip.*;
 import org.springframework.boot.*;
 import org.springframework.boot.autoconfigure.*;
 import org.springframework.jdbc.core.*;
@@ -13,6 +15,7 @@ import org.springframework.scheduling.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.socket.*;
 import org.springframework.web.socket.config.annotation.*;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
@@ -33,6 +36,7 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
   final TransactionTemplate tx;
   final Set<Peer> peers = ConcurrentHashMap.newKeySet();
   Match state;
+  boolean archive = Boolean.parseBoolean(System.getenv("ARCHIVE_BALLS"));
 
   App(JdbcTemplate db, ObjectMapper json, TransactionTemplate tx) {
     this.db = db;
@@ -58,6 +62,8 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
 
   @PostConstruct
   void start() {
+    if ("render".equals(System.getenv("SPRING_PROFILES_ACTIVE"))) archive =
+      true;
     state = db
       .query("select payload from balls order by seq desc limit 1", (rs, i) ->
         decode(rs.getString(1))
@@ -71,6 +77,15 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
   @GetMapping("/api/health")
   Object health() {
     return Map.of("status", "ok");
+  }
+
+  @GetMapping("/api/ready")
+  Object ready() {
+    var latest = historyLatest();
+    if (
+      System.currentTimeMillis() - latest.stamp > 10000
+    ) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
+    return Map.of("status", "ok", "seq", latest.seq, "serverTime", System.currentTimeMillis());
   }
 
   @GetMapping("/api/matches")
@@ -92,12 +107,93 @@ public class App extends TextWebSocketHandler implements WebSocketConfigurer {
     );
   }
 
-  @GetMapping("/api/matches/demo/balls")
-  Object balls(@RequestParam(defaultValue = "0") long since) {
-    return Map.of("balls", history(since, Long.MAX_VALUE));
+  @GetMapping(value = "/api/matches/demo/balls", produces = "application/json")
+  StreamingResponseBody balls(@RequestParam(defaultValue = "0") long since) {
+    long cutoff = historyLatest().seq;
+    return out -> {
+      var writer = json.getFactory().createGenerator(out);
+      writer.writeStartObject();
+      writer.writeArrayFieldStart("balls");
+      long cursor = Math.max(0, since);
+      while (cursor < cutoff) {
+        long end = Math.min(cursor + 1024, cutoff);
+        for (Match ball : history(cursor, end)) writer.writeObject(ball);
+        cursor = end;
+      }
+      writer.writeEndArray();
+      writer.writeEndObject();
+      writer.flush();
+    };
   }
 
   List<Match> history(long since, long end) {
+    if (!archive) return recent(since, end);
+    // Read hot rows first. If compaction commits between reads, deduplicate the overlap.
+    var hot = recent(since, end);
+    if (!hot.isEmpty() && hot.get(0).seq == since + 1) return hot;
+    var result = new ArrayList<Match>();
+    long boundary = hot.isEmpty() ? end : hot.get(0).seq - 1;
+    db.query(
+      "select packed from ball_pages where last_seq>? and first_seq<=? order by first_seq",
+      (RowCallbackHandler) row -> {
+        for (var ball : unpack(row.getBytes(1)))
+          if (ball.seq > since && ball.seq <= boundary) result.add(ball);
+      },
+      since,
+      boundary
+    );
+    result.addAll(hot);
+    return result;
+  }
+
+  Match[] unpack(byte[] bytes) {
+    try (var in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+      return json.readValue(in, Match[].class);
+    } catch (IOException ex) {
+      throw new UncheckedIOException(ex);
+    }
+  }
+
+  @Scheduled(fixedDelay = 30000, initialDelay = 60000)
+  public void compact() {
+    if (!archive) return;
+    long start = db.queryForObject(
+      "select coalesce(min(seq),0) from balls",
+      Long.class
+    );
+    if (start == 0 || historyLatest().seq - start < 2048) return;
+    var page = recent(start - 1, start + 1023);
+    if (page.size() != 1024) return;
+    byte[] packed;
+    try (var bytes = new ByteArrayOutputStream()) {
+      try (var gzip = new GZIPOutputStream(bytes)) {
+        json.writeValue(gzip, page);
+      }
+      packed = bytes.toByteArray();
+    } catch (IOException ex) {
+      throw new UncheckedIOException(ex);
+    }
+    if (
+      !encode(page).equals(encode(unpack(packed)))
+    ) throw new IllegalStateException("Replay verification failed");
+    tx.executeWithoutResult(t -> {
+      db.update(
+        "insert into ball_pages(first_seq,last_seq,packed) values(?,?,?)",
+        start,
+        start + 1023,
+        packed
+      );
+      if (
+        db.update(
+          "delete from balls where seq between ? and ?",
+          start,
+          start + 1023
+        ) != 1024
+      ) throw new IllegalStateException("Concurrent archive change");
+    });
+  }
+
+  List<Match> recent(long since, long end) {
     return db.query(
       "select payload,commentary from balls where seq>? and seq<=? order by seq",
       (r, i) -> {

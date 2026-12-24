@@ -14,20 +14,30 @@ class Ai {
     .getOrDefault("GROQ_API_KEY", "")
     .isBlank();
   static final String key = System.getenv(groq ? "GROQ_API_KEY" : "LLM_KEY");
-  static final Map<String, String> decisions =
-    new java.util.concurrent.ConcurrentHashMap<>();
+  static final Map<String, String> decisions = Collections.synchronizedMap(
+    new LinkedHashMap<>(256, 0.75f, true) {
+      protected boolean removeEldestEntry(Map.Entry<String, String> entry) {
+        return size() > 256;
+      }
+    }
+  );
   static final java.util.concurrent.atomic.AtomicLong retry =
     new java.util.concurrent.atomic.AtomicLong();
 
   static String choose(String id, String prompt, String input) {
-    if (!groq) return classify(prompt, input);
+    // Cache only identical inputs. A different innings needs a fresh ranking.
+    id = id + ":" + Accounts.digest(input);
     var saved = decisions.get(id);
     if (saved != null) return saved;
     long now = System.currentTimeMillis(),
       next = retry.get();
-    if (now < next || !retry.compareAndSet(next, now + 12000)) return "";
+    if (now < next) return "";
     String result = classify(prompt, input);
-    if (!result.isBlank()) decisions.put(id, result);
+    if (
+      result.matches(
+        "A|B|012|021|102|120|201|210|TOP|SCORE|RATE|WICKETS|TARGET|LAST|UNKNOWN|SAFE|BLOCK"
+      )
+    ) decisions.put(id, result);
     return result;
   }
 
@@ -80,6 +90,16 @@ class Ai {
         )
         .build();
       var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() == 429) {
+        long seconds = response
+          .headers()
+          .firstValueAsLong("Retry-After")
+          .orElse(15);
+        retry.set(
+          System.currentTimeMillis() + Math.clamp(seconds, 1, 120) * 1000L
+        );
+      }
+      if (response.statusCode() != 200) return "";
       return json
         .readTree(response.body())
         .at("/choices/0/message/content")
@@ -139,7 +159,8 @@ class Ai {
           "(?s).*\\b(fuck(?:ing)?|bitch|asshole|idiots?|morons?|stupid|kill yourself|kys|bastard|chutiya|madarchod|shit|loser|human garbage|you are trash)\\b.*"
         )
     ) return true;
-    String verdict = classify(
+    String verdict = choose(
+      "moderation",
       "Moderate cricket fan chat. Ordinary cheers like Go India! and good sportsmanship are SAFE. Targeted insults, threats, abuse and hate including Hinglish are BLOCK. Output exactly SAFE or BLOCK.",
       text
     );

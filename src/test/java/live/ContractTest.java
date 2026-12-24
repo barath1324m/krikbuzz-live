@@ -14,6 +14,50 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ContractTest {
 
   @Test
+  void archiveAndReplayAcrossBoundary() throws Exception {
+    var data = new DriverManagerDataSource(
+      "jdbc:h2:mem:archive;MODE=MySQL;DB_CLOSE_DELAY=-1",
+      "sa",
+      ""
+    );
+    new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(
+      data
+    );
+    var db = new JdbcTemplate(data);
+    db.execute(
+      "create table ball_pages(first_seq bigint primary key,last_seq bigint unique,packed blob not null)"
+    );
+    var app = new App(
+      db,
+      new ObjectMapper(),
+      new TransactionTemplate(new DataSourceTransactionManager(data))
+    );
+    app.state = new Match();
+    app.archive = true;
+    var rows = new ArrayList<Object[]>();
+    for (int i = 1; i <= 2049; i++) {
+      app.state.play(1);
+      rows.add(new Object[] { i, app.encode(app.state) });
+    }
+    db.batchUpdate("insert into balls(seq,payload) values(?,?)", rows);
+    db.update("update balls set commentary='Archived single' where seq=1024");
+    app.compact();
+    assertEquals(
+      1,
+      db.queryForObject("select count(*) from ball_pages", Integer.class)
+    );
+    var out = new java.io.ByteArrayOutputStream();
+    app.balls(1022).writeTo(out);
+    var replay = app.json.readTree(out.toByteArray()).get("balls");
+    assertEquals(1027, replay.size());
+    assertEquals("Archived single", replay.get(1).get("commentary").asText());
+    for (int i = 0; i < replay.size(); i++) assertEquals(
+      i + 1023,
+      replay.get(i).get("seq").asLong()
+    );
+  }
+
+  @Test
   void adminDeliveryAndAwards() {
     var data = new DriverManagerDataSource(
       "jdbc:h2:mem:contract;MODE=MySQL;DB_CLOSE_DELAY=-1",
@@ -66,7 +110,8 @@ class ContractTest {
     var stadium = new Stadium(app);
     db.update("update picks set points=10");
     for (int i = 3; i <= 6; i++) db.update(
-      "insert into picks values(1,?,'admin@example.org','6-10',10)", i
+      "insert into picks values(1,?,'admin@example.org','6-10',10)",
+      i
     );
     app.state.over = 6;
     app.state.closed = true;

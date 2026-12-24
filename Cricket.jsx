@@ -1,3 +1,4 @@
+import finals from "./finals.json";
 import React, { useState, useEffect } from "react";
 import {
   Ground,
@@ -190,7 +191,19 @@ export default function Cricket({ history, view }) {
             (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
             options,
           ).catch(() => null);
-        if (!r?.ok) r = await fetch("/api/cricket/" + key, options);
+        if (!r?.ok)
+          r = await fetch("/api/cricket/" + key, options).catch(() => null);
+        if (
+          history &&
+          day &&
+          !r?.ok &&
+          finals.some((game) => game.date === day)
+        ) {
+          if (!controller.signal.aborted)
+            set({ source: "ESPNcricinfo · Archived results", matches: finals });
+          return;
+        }
+        if (!r) throw Error();
         if (!r.ok && history && day)
           r = await fetch(
             (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
@@ -207,6 +220,7 @@ export default function Cricket({ history, view }) {
           );
           for (const game of Object.values(archive))
             merged.set(game.id, { ...merged.get(game.id), ...game });
+          for (const game of finals) merged.set(game.id, game);
           payload.matches = [...merged.values()];
         }
         if (controller.signal.aborted) return;
@@ -381,7 +395,7 @@ export default function Cricket({ history, view }) {
           {data?.source || "ESPNcricinfo"}{" "}
           {history &&
             data?.source === "CricketData" &&
-            " · Recent results only"}
+            " · Recent results and selected finals"}
           {data?.checked &&
             " · Checked " + new Date(data.checked).toLocaleString("en-IN")}
           {ipl && (
@@ -786,9 +800,11 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
       try {
         const options = { signal: controller.signal };
         let response = await fetch(
-          provider
-            ? (archive ? "/ipl/" : "/cards/") + m.id + ".json"
-            : "/api/cricket/card/" + m.card,
+          finals.some((game) => game.id === m.id)
+            ? "/cards/" + m.id + ".json"
+            : provider
+              ? (archive ? "/ipl/" : "/cards/") + m.id + ".json"
+              : "/api/cricket/card/" + m.card,
           options,
         );
         if (
