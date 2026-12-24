@@ -38,6 +38,17 @@ class Fixtures {
       ) throw new ResponseStatusException(BAD_REQUEST);
     }
     String key = "/series/" + series + "/" + match + "/full-scorecard";
+    String number = match.substring(match.lastIndexOf('-') + 1);
+    var file = new ClassPathResource("static/cards/" + number + ".json");
+    if (file.exists()) {
+      try (var input = file.getInputStream()) {
+        var saved = mapper.readTree(input);
+        if (saved.path("id").asText().equals(number) &&
+            saved.path("archivePath").asText().equals(series + "/" + match)) return saved;
+      } catch (IOException ignored) {
+        // The upstream scorecard is still available as a fallback.
+      }
+    }
     return fetch(
       key,
       cardLocks[Math.floorMod(key.hashCode(), cardLocks.length)],
