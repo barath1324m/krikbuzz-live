@@ -51,8 +51,9 @@ test("live fixture accepts score snapshots and keeps the demo separate", async (
   });
   await page.goto(base + "/#live");
   await expect(page.getByRole("status").first()).toContainText("Connected");
+  await expect(page.locator(".ground")).toContainText("60/2");
+  await page.getByRole("button", { name: "All matches", exact: true }).click();
   await page.getByRole("button", { name: "Match details" }).first().click();
-  await page.getByRole("button", { name: "Stadium", exact: true }).click();
   await expect(page.locator(".ground")).toContainText("60/2");
   socket.send(JSON.stringify(payload(72, 200)));
   await expect(page.locator(".ground")).toContainText("72/2");

@@ -121,6 +121,8 @@ export default function Cricket({ history, view }) {
   }
   const { pin } = React.useContext(Fan);
   const [selected, open] = useState(() => (view === "follow" ? pin : null));
+  const [browse, setBrowse] = useState(false);
+  const [liveId, chooseLive] = useState(null);
   const [results, setResults] = useState([]);
   const [confirmed, confirm] = useState({});
   useEffect(() => {
@@ -309,6 +311,60 @@ export default function Cricket({ history, view }) {
               Number(a.teams.some((t) => t.score)) ||
             Number(a.coverage === "unavailable") -
               Number(b.coverage === "unavailable"),
+    );
+  const games = view === "live" ? matches.filter((m) => !m.finished) : [];
+  const featured =
+    games.find((m) => m.id === liveId) ||
+    games.find((m) => m.innings?.length) ||
+    games.find((m) => m.teams.some((t) => t.score)) ||
+    games[0];
+  useEffect(() => {
+    if (featured && !browse && !busy && !failed && featured.id !== liveId)
+      chooseLive(featured.id);
+  }, [featured?.id, browse, busy, failed, liveId]);
+  if (featured && !browse)
+    return (
+      <>
+        <Header view={view} />
+        <main className="wrap liveCentre">
+          <div className="liveSelect">
+            <strong role="status">
+              {failed
+                ? "Saved score"
+                : stream.status === "Connected"
+                  ? "Connected"
+                  : "Live scores"}
+            </strong>
+            {games.length > 1 && (
+              <select
+                aria-label="Switch live match"
+                value={featured.id}
+                onChange={(e) =>
+                  chooseLive(
+                    games.find((g) => String(g.id) === e.target.value)?.id,
+                  )
+                }
+              >
+                {games.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.teams.map((t) => t.short || t.name).join(" vs ")} ·{" "}
+                    {g.series}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button onClick={() => setBrowse(true)}>All matches</button>
+          </div>
+          <Scorecard
+            key={featured.id}
+            inline
+            match={featured}
+            stream={stream}
+            onFinish={confirm}
+            history={false}
+          />
+        </main>
+      </>
     );
   const rows = matches.filter(
     (m) =>
@@ -531,7 +587,15 @@ export default function Cricket({ history, view }) {
               match={m}
               now={now}
               history={history}
-              open={open}
+              open={
+                view === "live"
+                  ? (game) => {
+                      chooseLive(game.id);
+                      setBrowse(false);
+                      window.scrollTo(0, 0);
+                    }
+                  : open
+              }
               saved={!!saved[m.id]}
               toggle={toggle}
             />
@@ -778,7 +842,15 @@ function Stats({ labels, rows, bat = false }) {
   );
 }
 
-function Scorecard({ match: m, history, close, onFinish, stream }) {
+function Scorecard({
+  match: m,
+  history,
+  close,
+  onFinish,
+  stream,
+  inline = false,
+}) {
+  const Sheet = inline ? "section" : "dialog";
   const dialog = React.useRef(null);
   const archive = m.source === "Cricsheet";
   const provider = archive || m.source === "CricketData";
@@ -788,9 +860,11 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
     [loading, busy] = useState(true),
     [retry, refresh] = useState(0);
   const [index, select] = useState(null),
-    [tab, show] = useState(m.finished || history ? "Scorecard" : "Live");
+    [tab, show] = useState(
+      inline ? "Stadium" : m.finished || history ? "Scorecard" : "Live",
+    );
   useEffect(() => {
-    dialog.current.showModal();
+    if (!inline) dialog.current.showModal();
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -905,7 +979,7 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
   const current = running && active === innings.length - 1;
   const recent = card?.recent?.filter((b) => b.innings === i?.number) || [];
   return (
-    <dialog
+    <Sheet
       className="scoreSheet"
       ref={dialog}
       onClose={(e) => {
@@ -929,12 +1003,14 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
         >
           <RefreshCw />
         </button>
-        <button
-          aria-label="Close scorecard"
-          onClick={() => dialog.current.close()}
-        >
-          <X />
-        </button>
+        {!inline && (
+          <button
+            aria-label="Close scorecard"
+            onClick={() => dialog.current.close()}
+          >
+            <X />
+          </button>
+        )}
       </div>
       <Pictures.Provider
         value={Object.fromEntries(
@@ -944,37 +1020,42 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
         )}
       >
         <div className="sheetBody">
-          <small>
-            {m.venue || "Venue unavailable"} · {dateLabel(m.date)}
-          </small>
-          <div className="summary" aria-live="polite">
-            {(card?.scores?.some((t) => t.score) ? card.scores : m.teams).map(
-              (t) => (
-                <div key={t.name}>
-                  <small>{t.short || t.name}</small>
-                  <Photo
-                    path={m.teams.find((v) => v.name === t.name)?.logo}
-                    name={t.name}
-                  />
-                  <strong>{t.score || "–"}</strong>
-                  <small>{t.detail}</small>
-                </div>
-              ),
-            )}
-          </div>
-          <h3>
-            {m.finished || card?.finished
-              ? "Match over"
-              : card?.status || m.status}
-          </h3>
-          {(m.finished || card?.finished) &&
-            !/^match over$/i.test(m.finished ? m.status : card.status) && (
-              <p>{m.finished ? m.status : card.status}</p>
-            )}
-          <p>
-            {card?.toss && "Toss won by " + card.toss}
-            {card?.player && " · Player of the match: " + card.player}
-          </p>
+          {!(inline && tab === "Stadium" && i) && (
+            <>
+              <small>
+                {m.venue || "Venue unavailable"} · {dateLabel(m.date)}
+              </small>
+              <div className="summary" aria-live="polite">
+                {(card?.scores?.some((t) => t.score)
+                  ? card.scores
+                  : m.teams
+                ).map((t) => (
+                  <div key={t.name}>
+                    <small>{t.short || t.name}</small>
+                    <Photo
+                      path={m.teams.find((v) => v.name === t.name)?.logo}
+                      name={t.name}
+                    />
+                    <strong>{t.score || "–"}</strong>
+                    <small>{t.detail}</small>
+                  </div>
+                ))}
+              </div>
+              <h3>
+                {m.finished || card?.finished
+                  ? "Match over"
+                  : card?.status || m.status}
+              </h3>
+              {(m.finished || card?.finished) &&
+                !/^match over$/i.test(m.finished ? m.status : card.status) && (
+                  <p>{m.finished ? m.status : card.status}</p>
+                )}
+              <p>
+                {card?.toss && "Toss won by " + card.toss}
+                {card?.player && " · Player of the match: " + card.player}
+              </p>
+            </>
+          )}
           {card?.checked && (
             <small>
               {card.source && card.source + " · "}Checked{" "}
@@ -1018,9 +1099,9 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
             <>
               <div className="matchTabs">
                 {[
-                  running ? "Live" : "Overview",
-                  "Scorecard",
-                  "Stadium",
+                  ...(inline
+                    ? ["Stadium", "Scorecard", "Overview"]
+                    : [running ? "Live" : "Overview", "Scorecard", "Stadium"]),
                   "Commentary",
                   "Overs",
                   "Partnerships",
@@ -1057,7 +1138,8 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
                 />
               ) : tab === "Squads" ? (
                 <Squads card={card} />
-              ) : !i && !["Live", "Overview"].includes(tab) ? (
+              ) : inline && !i && tab === "Stadium" ? null : !i &&
+                !["Live", "Overview"].includes(tab) ? (
                 <p>{tab} will appear once the provider reports innings data.</p>
               ) : !i ? (
                 <Squads card={card} />
@@ -1153,6 +1235,6 @@ function Scorecard({ match: m, history, close, onFinish, stream }) {
           <Media match={m} />
         </div>
       </Pictures.Provider>
-    </dialog>
+    </Sheet>
   );
 }

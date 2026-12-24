@@ -448,3 +448,61 @@ body:has(.scoreSheet[open]) {
     display: none;
   }
 }
+.liveCentre.wrap {
+  max-width: 840px;
+  padding-bottom: 110px;
+}
+.liveSelect {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.liveSelect strong {
+  color: var(--accent, #bdfc41);
+}
+.liveSelect select {
+  min-width: 0;
+  flex: 1;
+  width: 0;
+}
+.liveSelect button {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.liveCentre .scoreSheet {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  background: #102137;
+  border-radius: 18px;
+}
+.liveCentre .sheetHead {
+  position: static;
+  border-radius: 18px 18px 0 0;
+}
+.liveCentre .sheetBody {
+  padding: 12px;
+}
+.liveCentre .matchTabs,
+.liveCentre .innings {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin: 8px 0;
+}
+.liveCentre :is(.matchTabs, .innings) button {
+  flex: none;
+  white-space: nowrap;
+}
+.liveCentre .sheetHead > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.liveCentre .ground {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+}

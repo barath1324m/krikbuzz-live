@@ -384,6 +384,11 @@ export function Ground({ m, i, card, stream, path, ask }) {
         <h2 key={n}>
           {b.score}/{b.wickets} <small>({b.over} ov)</small>
         </h2>
+        {b.legal > 0 && (
+          <small>
+            Run rate {((b.score * (i.perOver || 6)) / b.legal).toFixed(2)}
+          </small>
+        )}
         <p lang={lang}>{line}</p>
         {b.batter && (
           <p>
