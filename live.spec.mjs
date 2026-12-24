@@ -13,7 +13,16 @@ test("live innings show batter, bowler and pending players", async ({
   };
   const card = {
     checked: Date.now(),
-    recent: [],
+    recent: [
+      {
+        id: 1,
+        innings: 1,
+        over: "4.6",
+        batter: "A Rao",
+        bowler: "S Roy",
+        runs: 4,
+      },
+    ],
     squads: [],
     innings: [
       {
@@ -35,16 +44,39 @@ test("live innings show batter, bowler and pending players", async ({
       },
     ],
   };
+  await page.route("**/api/scores", (r) => r.fulfill({ status: 503 }));
   await page.route("**/api/cricket/live", (r) =>
-    r.fulfill({ json: { matches: [game], checked: Date.now() } }),
+    r.fulfill({
+      json: {
+        matches: [
+          {
+            ...game,
+            id: 9,
+            teams: [{ name: "East", score: "15/0" }, { name: "West" }],
+            card: "league-10/match-9",
+          },
+          game,
+        ],
+        checked: Date.now(),
+      },
+    }),
   );
   await page.route("**/api/cricket/history", (r) =>
     r.fulfill({ json: { matches: [] } }),
   );
   await page.route("**/api/cricket/card/**", (r) => r.fulfill({ json: card }));
   await page.goto(process.env.BASE || "http://localhost:8181");
-  await page.getByText("Match details").click();
-  const d = page.getByRole("dialog");
+  await page
+    .locator(".fixture")
+    .filter({ hasText: "North" })
+    .getByText("North", { exact: true })
+    .click();
+  await expect(page).toHaveURL(/#live\?match=10$/);
+  const d = page.locator(".liveCentre");
+  await expect(d.locator("#matchTitle")).toContainText("North vs South");
+  await expect(d.locator(".pitch")).toContainText("42/1");
+  await expect(d.locator(".pitch .dots b")).toHaveText("4");
+  await d.getByRole("button", { name: "Overview", exact: true }).click();
   for (const label of [
     "A Rao *",
     "S Roy *",

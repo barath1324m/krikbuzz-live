@@ -25,9 +25,12 @@ test("real feed, results, date and team filter", async ({ page }) => {
   if (await page.getByText("Match details", { exact: true }).count()) {
     const before = page.url();
     await page.getByText("Match details", { exact: true }).first().click();
-    await expect(dialog).toContainText("Checked", { timeout: 30000 });
-    expect(page.url()).toBe(before);
-    await page.keyboard.press("Escape");
+    await expect(page.locator(".liveCentre")).toContainText("Checked", {
+      timeout: 30000,
+    });
+    await expect(page).toHaveURL(/#live\?match=/);
+    await page.goBack();
+    await expect(page).toHaveURL(before);
   }
   await page.getByRole("link", { name: "Match history", exact: true }).click();
   await expect(page.locator(".fixture").first()).toBeVisible({

@@ -57,16 +57,21 @@ function Router() {
       localStorage.setItem("login", JSON.stringify(value));
     } catch {}
   }
+  const [page, params] = hash.slice(1).split("?");
+  const view = page || "home";
   return (
     <Session.Provider value={{ user, save }}>
-      <Frame view={hash.slice(1) || "home"}>
+      <Frame view={view}>
         {hash === "#demo" ? (
           <Demo />
         ) : (
           <Cricket
             key={hash}
             history={hash === "#history"}
-            view={hash.slice(1) || "home"}
+            view={view}
+            requested={
+              view === "live" ? new URLSearchParams(params).get("match") : null
+            }
           />
         )}
       </Frame>

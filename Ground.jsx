@@ -218,6 +218,9 @@ export function Ground({ m, i, card, stream, path, ask }) {
     [highlight, turn] = useState(null);
   const ctx = useRef(),
     last = useRef(null);
+  const reported = card.recent.filter(
+    (x) => x.innings === i.number && x.runs != null,
+  );
   const deliveries = card.recent
     .filter((x) => x.innings === i.number && x.score != null)
     .map((x) =>
@@ -410,6 +413,46 @@ export function Ground({ m, i, card, stream, path, ask }) {
             </small>
           </>
         )}
+        {!deliveries.length && at == null && reported.length > 0 && (
+          <>
+            <small>Last reported deliveries · through {reported[0].over}</small>
+            <div className="dots" aria-live="polite">
+              {reported
+                .slice(0, 6)
+                .reverse()
+                .map((x) => (
+                  <b
+                    key={x.id}
+                    data-run={x.wicket ? "W" : x.runs}
+                    title={x.bowler + " to " + x.batter}
+                  >
+                    {x.wicket
+                      ? "W"
+                      : x.extra === "wide"
+                        ? "Wd"
+                        : x.extra === "no ball"
+                          ? "Nb"
+                          : x.runs}
+                  </b>
+                ))}
+            </div>
+          </>
+        )}
+        {!reported.length &&
+          !card.finished &&
+          at == null &&
+          i.samples?.length > 0 && (
+            <div className="scoreUpdates" aria-live="polite">
+              <small>Score updates · individual balls unavailable</small>
+              <div>
+                {i.samples.slice(-4).map((x, k) => (
+                  <span key={k}>
+                    {x.score}/{x.wickets} <small>{x.over} ov</small>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         {deliveries.length > 0 && (
           <div className="dots">
             {deliveries.slice(Math.max(0, n - 5), n + 1).map((x) => (

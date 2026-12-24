@@ -279,7 +279,19 @@ export function Featured({ matches, open, saved, toggle, busy }) {
         <div className="grow" />
         <Save match={m} saved={!!saved[m.id]} toggle={toggle} />
       </div>
-      <div className="spotContent" key={m.id}>
+      <div
+        className="spotContent"
+        key={m.id}
+        onClick={(e) => {
+          if (
+            !m.finished &&
+            !m.scheduled &&
+            !e.target.closest("button,a") &&
+            !window.getSelection()?.toString()
+          )
+            open(m);
+        }}
+      >
         <div className="spotScore">
           <h2>{m.series}</h2>
           {m.teams.map((t) => (

@@ -223,7 +223,7 @@ class Scores {
     return m;
   }
 
-  @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 5000)
+  @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 1000)
   void tick() {
     if (
       !stream.fans.isEmpty() &&
@@ -327,6 +327,9 @@ class Scores {
         Integer.class
       );
       next = now + interval(live, soon, featured, used);
+      // A short, shared burst while fans are watching. Keep the rolling quota intact.
+      if (live && !stream.fans.isEmpty() && used < 54)
+        next = now + (used < 12 ? 30000 : 120000);
       if (!live) for (var m : map.values())
         if (m.path("scheduled").asBoolean()) {
           try {

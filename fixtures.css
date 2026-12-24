@@ -485,6 +485,26 @@ body:has(.scoreSheet[open]) {
 .liveCentre .sheetBody {
   padding: 12px;
 }
+.scoreUpdates > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.demo .pitch .scoreUpdates span {
+  margin: 0;
+  padding: 6px 9px;
+  background: #061628a8;
+  border-radius: 9px;
+  font-weight: 700;
+}
+.scoreUpdates span:last-child {
+  color: #baff4c;
+}
+.fixture:has(.openCard) .teamLine,
+.spotContent {
+  cursor: pointer;
+}
 .liveCentre .matchTabs,
 .liveCentre .innings {
   flex-wrap: nowrap;

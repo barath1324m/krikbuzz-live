@@ -36,7 +36,19 @@ const dateLabel = (d) =>
   });
 function Card({ match: m, history, open, saved, toggle, now }) {
   return (
-    <section className="fixture panel">
+    <section
+      className="fixture panel"
+      onClick={(e) => {
+        if (
+          !history &&
+          !m.finished &&
+          !m.scheduled &&
+          !e.target.closest("button,a,input,select,video,dialog") &&
+          !window.getSelection()?.toString()
+        )
+          open(m);
+      }}
+    >
       <div className="row meta">
         <b>{m.format}</b>
         <span
@@ -95,7 +107,7 @@ function Card({ match: m, history, open, saved, toggle, now }) {
   );
 }
 
-export default function Cricket({ history, view }) {
+export default function Cricket({ history, view, requested }) {
   const schedule = view === "schedule",
     ipl = view === "ipl";
   const [backup, calendar] = useState([]),
@@ -122,7 +134,16 @@ export default function Cricket({ history, view }) {
   const { pin } = React.useContext(Fan);
   const [selected, open] = useState(() => (view === "follow" ? pin : null));
   const [browse, setBrowse] = useState(false);
-  const [liveId, chooseLive] = useState(null);
+  const [liveId, chooseLive] = useState(requested);
+  function openMatch(game) {
+    if (game.finished || game.scheduled || history) return open(game);
+    location.hash = "live?match=" + encodeURIComponent(game.id);
+    if (view === "live") {
+      chooseLive(game.id);
+      setBrowse(false);
+      window.scrollTo(0, 0);
+    }
+  }
   const [results, setResults] = useState([]);
   const [confirmed, confirm] = useState({});
   useEffect(() => {
@@ -240,7 +261,14 @@ export default function Cricket({ history, view }) {
         if (!controller.signal.aborted) {
           loading(false);
           if ((!day || schedule) && !ipl)
-            timer = setTimeout(update, history ? 180000 : 31000);
+            timer = setTimeout(
+              update,
+              history
+                ? 180000
+                : view === "live" && stream.status !== "Connected"
+                  ? 10000
+                  : 31000,
+            );
         }
       }
     }
@@ -249,7 +277,7 @@ export default function Cricket({ history, view }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, retry, stream.epoch, stream.pause]);
+  }, [key, retry, stream.epoch, stream.pause, stream.status]);
   const byId = new Map(
     (schedule
       ? mergeFixtures(data?.matches || [], backup)
@@ -314,10 +342,12 @@ export default function Cricket({ history, view }) {
     );
   const games = view === "live" ? matches.filter((m) => !m.finished) : [];
   const featured =
-    games.find((m) => m.id === liveId) ||
-    games.find((m) => m.innings?.length) ||
-    games.find((m) => m.teams.some((t) => t.score)) ||
-    games[0];
+    (liveId != null && matches.find((m) => String(m.id) === String(liveId))) ||
+    (requested
+      ? null
+      : games.find((m) => m.innings?.length) ||
+        games.find((m) => m.teams.some((t) => t.score)) ||
+        games[0]);
   useEffect(() => {
     if (featured && !browse && !busy && !failed && featured.id !== liveId)
       chooseLive(featured.id);
@@ -340,9 +370,7 @@ export default function Cricket({ history, view }) {
                 aria-label="Switch live match"
                 value={featured.id}
                 onChange={(e) =>
-                  chooseLive(
-                    games.find((g) => String(g.id) === e.target.value)?.id,
-                  )
+                  openMatch(games.find((g) => String(g.id) === e.target.value))
                 }
               >
                 {games.map((g) => (
@@ -418,7 +446,7 @@ export default function Cricket({ history, view }) {
         {view === "home" && !(failed && !data) && (
           <Featured
             matches={matches}
-            open={open}
+            open={openMatch}
             saved={saved}
             toggle={toggle}
             busy={busy}
@@ -580,6 +608,12 @@ export default function Cricket({ history, view }) {
             <a href="#history">{!history && "View recent results"}</a>
           </p>
         )}
+        {requested && !featured && !busy && (
+          <p role="status">
+            That match is no longer in the live feed. Choose another match or
+            check <a href="#history">Match history</a>.
+          </p>
+        )}
         <div className="fixtures">
           {rows.map((m) => (
             <Card
@@ -587,15 +621,7 @@ export default function Cricket({ history, view }) {
               match={m}
               now={now}
               history={history}
-              open={
-                view === "live"
-                  ? (game) => {
-                      chooseLive(game.id);
-                      setBrowse(false);
-                      window.scrollTo(0, 0);
-                    }
-                  : open
-              }
+              open={view === "live" || view === "home" ? openMatch : open}
               saved={!!saved[m.id]}
               toggle={toggle}
             />
