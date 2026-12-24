@@ -1003,6 +1003,7 @@ function Scorecard({
       );
       return {
         ...(exact || x),
+        ...(m.fastBalls && x.bat?.length ? { bat: x.bat } : {}),
         samples: x.samples?.length >= rows.length ? x.samples : rows.slice(),
       };
     });

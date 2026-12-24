@@ -36,6 +36,8 @@ test("live innings show batter, bowler and pending players", async ({
         overs: 5,
         bat: [
           ["A Rao", 21, 18, 3, 0, 116.7, "Not out", 1, false, "yes"],
+          ["B Ray", 10, 8, 1, 0, 125, "Not out", 2, false, "yes"],
+          ["R Kumar", 11, 4, 1, 1, 275, "Caught", null, true, "yes"],
           ["P Das", null, null, null, null, null, "DNB", null, false, "DNB"],
         ],
         bowl: [["S Roy", 2, 0, 11, 1, 5.5, 1]],
@@ -76,6 +78,10 @@ test("live innings show batter, bowler and pending players", async ({
   await expect(d.locator("#matchTitle")).toContainText("North vs South");
   await expect(d.locator(".pitch")).toContainText("42/1");
   await expect(d.locator(".pitch .dots b")).toHaveText("4");
+  await expect(d.locator(".pitch .pair > div")).toHaveText([
+    "A Rao* 21 (18)",
+    "B Ray 10 (8)",
+  ]);
   await d.getByRole("button", { name: "Overview", exact: true }).click();
   for (const label of [
     "A Rao *",

@@ -275,6 +275,18 @@ export function Ground({ m, i, card, stream, path, ask }) {
     " " +
     t[3];
   const players = i.bat.filter((p) => p[1] != null);
+  const pair =
+    at == null &&
+    !card.finished &&
+    !m.finished &&
+    (i.current ?? i.number === card.innings.at(-1)?.number)
+      ? players
+          .filter(
+            (p) => !p[8] && (p[7] || /^not\s*out$/i.test(p[6]?.trim?.() || "")),
+          )
+          .sort((a, b) => (a[7] || 3) - (b[7] || 3))
+          .slice(0, 2)
+      : [];
   const peak = overs.slice().sort((a, b) => b.runs - a.runs)[0];
   useEffect(() => {
     if (!play) return;
@@ -391,6 +403,26 @@ export function Ground({ m, i, card, stream, path, ask }) {
           <small>
             Run rate {((b.score * (i.perOver || 6)) / b.legal).toFixed(2)}
           </small>
+        )}
+        {pair.length > 0 && (
+          <div
+            className="pair"
+            aria-live="polite"
+            aria-label="Batters at the crease"
+          >
+            {pair.map(([name, runs, faced, , , , , strike]) => (
+              <div key={name}>
+                {name}
+                {strike === 1 ? "*" : ""}{" "}
+                <strong>
+                  {runs} ({faced ?? "–"})
+                </strong>
+                {faced != null && runs >= 30 && runs >= 1.5 * faced
+                  ? " 🔥"
+                  : ""}
+              </div>
+            ))}
+          </div>
         )}
         <p lang={lang}>{line}</p>
         {b.batter && (
