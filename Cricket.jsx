@@ -1,4 +1,5 @@
 import finals from "./finals.json";
+import { combine, watch } from "./fast.mjs";
 import React, { useState, useEffect } from "react";
 import {
   Ground,
@@ -869,13 +870,32 @@ function Stats({ labels, rows, bat = false }) {
 }
 
 function Scorecard({
-  match: m,
+  match: fixture,
   history,
   close,
   onFinish,
   stream,
   inline = false,
 }) {
+  const [fast, receive] = useState(null);
+  useEffect(() => {
+    if (
+      inline &&
+      !fixture.finished &&
+      fixture.start &&
+      fixture.source === "CricketData" &&
+      /^(T20|ODI|T10|LIST A)$/i.test(fixture.format)
+    )
+      return watch(fixture, receive);
+  }, [
+    inline,
+    fixture.id,
+    fixture.finished,
+    fixture.start,
+    fixture.source,
+    fixture.format,
+  ]);
+  const m = React.useMemo(() => combine(fixture, fast), [fixture, fast]);
   const Sheet = inline ? "section" : "dialog";
   const dialog = React.useRef(null);
   const archive = m.source === "Cricsheet";
@@ -990,7 +1010,8 @@ function Scorecard({
       recent: [],
       squads: [],
       ...detail,
-      source: m.source,
+      ...(m.fastBalls ? { recent: m.fastBalls, scores: m.teams } : {}),
+      source: m.fastBalls ? "ESPN" : m.source,
       finished: m.finished,
       status: m.status,
       checked: m.checked || detail?.checked || Date.now(),
@@ -1087,9 +1108,11 @@ function Scorecard({
               {card.source && card.source + " · "}Checked{" "}
               {new Date(card.checked).toLocaleString("en-IN")}
               {!history && !m.finished && !card.finished
-                ? provider
-                  ? " · Delayed feed"
-                  : " · Updates every 31s"
+                ? m.fastBalls
+                  ? ""
+                  : provider
+                    ? " · Delayed feed"
+                    : " · Updates every 31s"
                 : ""}
             </small>
           )}
