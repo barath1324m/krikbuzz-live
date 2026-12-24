@@ -78,6 +78,14 @@ class Push implements WebMvcConfigurer {
     return Map.of("publicKey", enabled() ? identity.get("VAPID_PUBLIC") : "");
   }
 
+  static boolean allowedEndpoint(String url) {
+    return url.matches(
+      "https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|[a-z0-9-]+[.]notify[.]windows[.]com|web[.]push[.]apple[.]com)/[a-zA-Z0-9_:/=-]+"
+    ) || url.matches(
+      "https://[a-z0-9-]+[.]notify[.]windows[.]com/[a-zA-Z0-9_-]+[?]token=[a-zA-Z0-9_.~%+/=-]+"
+    );
+  }
+
   @PostMapping("/api/matches/demo/push")
   Object register(
     @RequestHeader("Authorization") String token,
@@ -88,9 +96,7 @@ class Push implements WebMvcConfigurer {
     if (
       !enabled() ||
       data.toString().length() > 4096 ||
-      !url.matches(
-        "https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|[a-z0-9-]+[.]notify[.]windows[.]com|web[.]push[.]apple[.]com)/[a-zA-Z0-9_:/=-]+"
-      ) ||
+      !allowedEndpoint(url) ||
       !data.path("keys").path("auth").asText().matches("[a-zA-Z0-9_-]{22}") ||
       !data.path("keys").path("p256dh").asText().matches("[a-zA-Z0-9_-]{87}")
     ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
