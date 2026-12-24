@@ -82,7 +82,7 @@ class Push implements WebMvcConfigurer {
     return url.matches(
       "https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|[a-z0-9-]+[.]notify[.]windows[.]com|web[.]push[.]apple[.]com)/[a-zA-Z0-9_:/=-]+"
     ) || url.matches(
-      "https://[a-z0-9-]+[.]notify[.]windows[.]com/[a-zA-Z0-9_-]+[?]token=[a-zA-Z0-9_.~%+/=-]+"
+      "https://[a-z0-9-]+[.]notify[.]windows[.]com/[a-zA-Z0-9_-]+/?[?]token=[a-zA-Z0-9_.~%+/=-]+"
     );
   }
 

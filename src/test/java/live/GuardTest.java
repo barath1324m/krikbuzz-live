@@ -8,6 +8,7 @@ class GuardTest {
   @Test
   void edgeSubscription() {
     String host = "https://wns2-pn1p.notify.windows.com";
+    assertTrue(Push.allowedEndpoint(host + "/w/?token=abc%2Fxyz%3D"));
     assertTrue(Push.allowedEndpoint(host + "/w1?token=abc%2Fxyz%3D"));
     assertFalse(Push.allowedEndpoint(host + ".example.org/w1?token=abc"));
     assertFalse(Push.allowedEndpoint(host + "/w1?token=abc&next=xyz"));
