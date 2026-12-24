@@ -31,8 +31,8 @@ test("rollover and conflicting older score", () => {
   );
   assert.equal(
     combine(match, { ...feed, balls: [{ ...feed.balls[0], score: 40 }] })
-      .fastBalls.length,
-    0,
+      .fastBalls[0].score,
+    null,
   );
 });
 test("a wide remains a distinct delivery and commentary prose is excluded", () => {

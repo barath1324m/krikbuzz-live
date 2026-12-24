@@ -65,7 +65,9 @@ export function combine(m, feed) {
     ...m,
     teams,
     innings: list,
-    fastBalls: recent.filter((b) => !stale.has(b.innings)),
+    fastBalls: recent.map((b) =>
+      stale.has(b.innings) ? { ...b, score: null } : b,
+    ),
     checked: feed.checked,
     status: feed.status || m.status,
     finished: feed.finished,

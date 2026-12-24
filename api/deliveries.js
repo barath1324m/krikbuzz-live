@@ -27,6 +27,54 @@ function index(data) {
         })),
   );
 }
+function players(data, team, period) {
+  const bat = [],
+    bowl = [];
+  for (const side of data.rosters || [])
+    for (const p of side.roster || []) {
+      const player = p.athlete?.displayName;
+      if (!player) continue;
+      for (const line of p.linescores || []) {
+        if (line.period !== period) continue;
+        const s = Object.fromEntries(
+          (line.statistics?.categories || []).flatMap((g) =>
+            g.stats.map((v) => [v.name, v.value]),
+          ),
+        );
+        if (side.team.displayName === team && s.batted && valid(s.runs)) {
+          bat.push([
+            s.battingPosition,
+            [
+              player,
+              s.runs,
+              s.ballsFaced,
+              s.fours,
+              s.sixes,
+              s.strikeRate,
+              s.notouts ? "Not out" : s.dismissalCard || "Out",
+              null,
+              false,
+              s.notouts ? "yes" : "no",
+            ],
+          ]);
+        } else if (
+          side.team.displayName !== team &&
+          s.bowled &&
+          valid(s.balls)
+        ) {
+          bowl.push([
+            s.bowlingPosition,
+            [player, s.overs, s.maidens, s.conceded, s.wickets, s.economyRate],
+          ]);
+        }
+      }
+    }
+  const order = (rows) => rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]);
+  return {
+    ...(bat.length ? { bat: order(bat) } : {}),
+    ...(bowl.length ? { bowl: order(bowl) } : {}),
+  };
+}
 function summary(data, event) {
   const c = data.header.competitions.find((c) => String(c.id) === event);
   if (!c || c.competitors.length !== 2) throw Error("Wrong match");
@@ -99,6 +147,8 @@ function summary(data, event) {
         perOver: stats.bpo || 6,
         limit: stats.ballLimit || 0,
         target: l.target || 0,
+        extras: stats.extras,
+        ...players(data, t.team.displayName, l.period),
       });
     }
   innings.sort((a, b) => a.number - b.number);

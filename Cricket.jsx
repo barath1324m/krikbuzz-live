@@ -1116,7 +1116,7 @@ function Scorecard({
                 : ""}
             </small>
           )}
-          {failed && (
+          {failed && !i?.bat?.length && (
             <p role="alert">
               {provider
                 ? "Player figures are unavailable for this match. Use Refresh scorecard to try again."
