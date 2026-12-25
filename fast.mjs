@@ -81,6 +81,9 @@ export function watch(m, receive) {
     pending = false;
   const controller = new AbortController();
   async function get(url) {
+    // The delivery adapter runs on Vercel even when Spring serves the UI.
+    if (location.hostname === "krikbuzz-live-api-keby.onrender.com")
+      url = "https://krikbuzz-live-six.vercel.app" + url;
     const r = await fetch(url, {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9500)]),
     });

@@ -164,6 +164,7 @@ function summary(data, event) {
   };
 }
 module.exports = async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "https://krikbuzz-live-api-keby.onrender.com");
   const { league, event } = req.query;
   if (
     (league !== undefined || event !== undefined) &&
