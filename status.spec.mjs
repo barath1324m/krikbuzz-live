@@ -13,6 +13,7 @@ test("final result overrides live state",()=>{
 
 test("refresh changes a live match to match over",async({page})=>{
   let ended=false;
+  await page.route("**/api/scores",route=>route.fulfill({status:503}));
   await page.route("**/api/cricket/history",route=>route.fulfill({json:{matches:[]}}));
   await page.route("**/api/cricket/live",route=>route.fulfill({json:{
     checked:Date.now(), matches:[{id:1,teams:[{name:"India"},{name:"Australia"}],...feed.matchStatus({state:"LIVE",statusText:ended?"Match Over":"India need 8 runs"})}]

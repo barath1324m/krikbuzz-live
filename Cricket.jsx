@@ -210,7 +210,7 @@ export default function Cricket({ history, view, requested }) {
           return;
         }
         let r;
-        if (!history || (!day && import.meta.env.VITE_API_ORIGIN))
+        if (!history || !day)
           r = await fetch(
             (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
             options,
@@ -227,15 +227,17 @@ export default function Cricket({ history, view, requested }) {
             set({ source: "ESPNcricinfo · Archived results", matches: finals });
           return;
         }
-        if (!r) throw Error();
-        if (!r.ok && history && day)
+        if (!r?.ok && history && day)
           r = await fetch(
             (import.meta.env.VITE_API_ORIGIN || "") + "/api/scores",
             options,
-          );
-        if (!r.ok) throw Error();
-        const payload = await r.json();
-        if (history && payload.source === "CricketData") {
+          ).catch(() => null);
+        const archived = !r?.ok && (history || view === "home");
+        if (!r?.ok && !archived) throw Error();
+        const payload = archived
+          ? { source: "Archived results", matches: [] }
+          : await r.json();
+        if (archived || (history && payload.source === "CricketData")) {
           const archive = await fetch("/cards/index.json", options)
             .then((r) => r.json())
             .catch(() => ({}));
@@ -249,10 +251,11 @@ export default function Cricket({ history, view, requested }) {
         }
         if (controller.signal.aborted) return;
         set((old) =>
-          !history && old?.checked > payload.checked ? old : payload,
+          (archived && old?.matches?.length) ||
+          (!history && old?.checked > payload.checked) ? old : payload,
         );
-        error(false);
-        if (!day)
+        error(archived);
+        if (!day && !archived)
           try {
             localStorage.setItem("cricket4:" + key, JSON.stringify(payload));
           } catch {}
