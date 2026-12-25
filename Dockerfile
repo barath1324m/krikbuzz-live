@@ -14,9 +14,11 @@ CMD ["node","gateway.mjs"]
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
+COPY maven-render.xml /opt/render-settings.xml
 COPY src src
+RUN mvn -s /opt/render-settings.xml -B test
 COPY --from=web /app/dist dist
-RUN mvn -B package
+RUN mvn -s /opt/render-settings.xml -B package -DskipTests
 FROM eclipse-temurin:21-jre
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /app/target/krikbuzz-1-exec.jar /app.jar
