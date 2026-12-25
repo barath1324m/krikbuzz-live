@@ -449,7 +449,7 @@ body:has(.scoreSheet[open]) {
   }
 }
 .liveCentre.wrap {
-  max-width: 840px;
+  max-width: 1080px;
   padding-bottom: 110px;
 }
 .liveSelect {
@@ -484,6 +484,68 @@ body:has(.scoreSheet[open]) {
 }
 .liveCentre .sheetBody {
   padding: 12px;
+}
+.liveCentre .stadiumSheet {
+  background: transparent;
+}
+.liveCentre .stadiumSheet .sheetBody {
+  padding: 0;
+}
+.realArena .feedStamp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0 16px;
+  gap: 8px;
+}
+.realArena .feedStamp small {
+  color: #a6c5d9;
+}
+.realArena .arena > div {
+  min-width: 0;
+}
+.realArena .arena section {
+  scroll-margin-top: 90px;
+}
+.realArena .fanPanel {
+  min-width: 0;
+  margin: 0;
+}
+.realArena .fanPanel .row {
+  flex-wrap: wrap;
+}
+.realArena .fanPanel .composer input {
+  min-width: 0;
+}
+.realArena .mini {
+  flex-wrap: wrap;
+}
+.realArena .matchNames {
+  overflow-wrap: anywhere;
+}
+.realArena .matchNames .crest {
+  flex-shrink: 0;
+}
+.realArena .pitch h2 {
+  font-size: clamp(29px, 5vw, 60px);
+}
+.realArena .pitch .between > b {
+  max-width: 44%;
+}
+.realArena .pitch .between > div:first-child {
+  min-width: 0;
+}
+.realArena .pitch .dots {
+  flex-wrap: wrap;
+}
+.realArena .pitch .matchNames {
+  flex-wrap: nowrap;
+}
+.realArena .pitch .ticker {
+  margin-bottom: 6px;
+}
+.realArena .arena h2 {
+  letter-spacing: normal;
 }
 .scoreUpdates > div {
   display: flex;

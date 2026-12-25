@@ -251,7 +251,15 @@ export function FanPanel({ card, path, tab, i }) {
       stop = true;
       clearTimeout(timer);
     };
-  }, [tab, token, base, card.checked]);
+  }, [
+    tab,
+    token,
+    base,
+    i?.number,
+    tab === "Predictions"
+      ? Math.floor((i?.balls || 0) / (i?.perOver || 6))
+      : null,
+  ]);
   function ask(q) {
     respond(answer(q, i, card));
   }

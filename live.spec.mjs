@@ -82,6 +82,17 @@ test("live innings show batter, bowler and pending players", async ({
     "A Rao* 21 (18)",
     "B Ray 10 (8)",
   ]);
+  await expect(d.locator(".arena h2")).toContainText([
+    "Ask the match",
+    "Ball by ball",
+    "Predictions",
+    "Fan chat",
+  ]);
+  await page.setViewportSize({ width: 375, height: 850 });
+  await expect(d.locator(".pitch .pair")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
   await d.getByRole("button", { name: "Overview", exact: true }).click();
   for (const label of [
     "A Rao *",

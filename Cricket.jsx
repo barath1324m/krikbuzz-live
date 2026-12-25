@@ -869,6 +869,34 @@ function Stats({ labels, rows, bat = false }) {
   );
 }
 
+function LivePanels({ card, path, i, recent }) {
+  return (
+    <div className="arena">
+      <div>
+        <section id="real-ask" tabIndex={-1}>
+          <h2>Ask the match</h2>
+          <FanPanel tab="Ask the match" {...{ card, path, i }} />
+        </section>
+        <section>
+          <h2>Ball by ball</h2>
+          <div className="scroll" tabIndex={0} aria-label="Deliveries">
+            <BallFeed balls={recent} />
+          </div>
+        </section>
+      </div>
+      <div>
+        <section id="real-picks" tabIndex={-1}>
+          <h2>Predictions</h2>
+          <FanPanel tab="Predictions" {...{ card, path, i }} />
+        </section>
+        <section>
+          <h2>Fan chat</h2>
+          <FanPanel tab="Fan chat" {...{ card, path, i }} />
+        </section>
+      </div>
+    </div>
+  );
+}
 function Scorecard({
   match: fixture,
   history,
@@ -1026,40 +1054,78 @@ function Scorecard({
   const running = !m.finished && !card?.finished && !history;
   const current = running && active === innings.length - 1;
   const recent = card?.recent?.filter((b) => b.innings === i?.number) || [];
+  const stage = inline && tab === "Stadium" && !!i;
+  const navigation = card ? (
+    <>
+      {" "}
+      <div className="innings">
+        {innings.map((v, k) => (
+          <button key={k} aria-pressed={active === k} onClick={() => select(k)}>
+            {v.short || v.team} · {v.runs}/{v.wickets}
+          </button>
+        ))}
+      </div>
+      <div className="matchTabs">
+        {[
+          ...(inline
+            ? ["Stadium", "Scorecard", "Overview"]
+            : [running ? "Live" : "Overview", "Scorecard", "Stadium"]),
+          "Commentary",
+          "Overs",
+          "Partnerships",
+          "Graphs",
+          "Squads",
+          "Predictions",
+          "Fan chat",
+          "Ask the match",
+        ].map((t) => (
+          <button
+            key={t}
+            aria-pressed={tab === t || (tab === "Live" && t === "Overview")}
+            onClick={() => show(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </>
+  ) : null;
   return (
     <Sheet
-      className="scoreSheet"
+      className={"scoreSheet" + (stage ? " stadiumSheet" : "")}
       ref={dialog}
       onClose={(e) => {
         if (e.target === e.currentTarget) close();
       }}
       aria-labelledby="matchTitle"
     >
-      <div className="sheetHead row">
-        <div>
-          <small>
-            {m.series}
-            {m.series?.endsWith(m.title) ? "" : " · " + m.title}
-          </small>
-          <h2 id="matchTitle">{m.teams.map((t) => t.name).join(" vs ")}</h2>
-        </div>
-        <div className="grow" />
-        <button
-          aria-label="Refresh scorecard"
-          disabled={loading}
-          onClick={() => refresh(retry + 1)}
-        >
-          <RefreshCw />
-        </button>
-        {!inline && (
+      {!stage && (
+        <div className="sheetHead row">
+          <div>
+            <small>
+              {m.series}
+              {m.series?.endsWith(m.title) ? "" : " · " + m.title}
+            </small>
+            <h2 id="matchTitle">{m.teams.map((t) => t.name).join(" vs ")}</h2>
+          </div>
+          <div className="grow" />
           <button
-            aria-label="Close scorecard"
-            onClick={() => dialog.current.close()}
+            aria-label="Refresh scorecard"
+            disabled={loading}
+            onClick={() => refresh(retry + 1)}
           >
-            <X />
+            <RefreshCw />
           </button>
-        )}
-      </div>
+          {!inline && (
+            <button
+              aria-label="Close scorecard"
+              onClick={() => dialog.current.close()}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      )}
       <Pictures.Provider
         value={Object.fromEntries(
           (card?.squads || []).flatMap((s) =>
@@ -1104,7 +1170,7 @@ function Scorecard({
               </p>
             </>
           )}
-          {card?.checked && (
+          {!stage && card?.checked && (
             <small>
               {card.source && card.source + " · "}Checked{" "}
               {new Date(card.checked).toLocaleString("en-IN")}
@@ -1117,7 +1183,7 @@ function Scorecard({
                 : ""}
             </small>
           )}
-          {failed && !i?.bat?.length && (
+          {!stage && failed && !i?.bat?.length && (
             <p role="alert">
               {provider
                 ? "Player figures are unavailable for this match. Use Refresh scorecard to try again."
@@ -1134,44 +1200,9 @@ function Scorecard({
           {card && !innings.length && (
             <p>Innings details have not been published yet.</p>
           )}
-          <div className="innings">
-            {innings.map((v, k) => (
-              <button
-                key={k}
-                aria-pressed={active === k}
-                onClick={() => select(k)}
-              >
-                {v.short || v.team} · {v.runs}/{v.wickets}
-              </button>
-            ))}
-          </div>
+          {!stage && navigation}
           {card && (
             <>
-              <div className="matchTabs">
-                {[
-                  ...(inline
-                    ? ["Stadium", "Scorecard", "Overview"]
-                    : [running ? "Live" : "Overview", "Scorecard", "Stadium"]),
-                  "Commentary",
-                  "Overs",
-                  "Partnerships",
-                  "Graphs",
-                  "Squads",
-                  "Predictions",
-                  "Fan chat",
-                  "Ask the match",
-                ].map((t) => (
-                  <button
-                    key={t}
-                    aria-pressed={
-                      tab === t || (tab === "Live" && t === "Overview")
-                    }
-                    onClick={() => show(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
               {["Fan chat", "Ask the match", "Predictions"].includes(tab) ? (
                 <FanPanel
                   key={tab + active}
@@ -1184,12 +1215,38 @@ function Scorecard({
                 <Ground
                   key={i.team + i.number}
                   ask={() => show("Ask the match")}
-                  {...{ m, i, card, stream, path }}
-                />
+                  {...{ m, i, card, stream, path, inline }}
+                  navigation={
+                    stage ? (
+                      <>
+                        {navigation}
+                        <div className="feedStamp">
+                          <small>
+                            {m.series} · {card.source || "Live scores"} ·
+                            Checked{" "}
+                            {new Date(card.checked).toLocaleTimeString("en-IN")}
+                          </small>
+                          <button
+                            aria-label="Refresh scorecard"
+                            disabled={loading}
+                            onClick={() => refresh(retry + 1)}
+                          >
+                            <RefreshCw size={16} />
+                          </button>
+                        </div>
+                      </>
+                    ) : null
+                  }
+                >
+                  {inline && <LivePanels {...{ i, card, path, recent }} />}
+                </Ground>
               ) : tab === "Squads" ? (
                 <Squads card={card} />
-              ) : inline && !i && tab === "Stadium" ? null : !i &&
-                !["Live", "Overview"].includes(tab) ? (
+              ) : inline && !i && tab === "Stadium" ? (
+                <div className="demo realArena">
+                  <LivePanels {...{ i, card, path, recent }} />
+                </div>
+              ) : !i && !["Live", "Overview"].includes(tab) ? (
                 <p>{tab} will appear once the provider reports innings data.</p>
               ) : !i ? (
                 <Squads card={card} />

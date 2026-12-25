@@ -199,7 +199,17 @@ function estimate(b, i) {
     ),
   );
 }
-export function Ground({ m, i, card, stream, path, ask }) {
+export function Ground({
+  m,
+  i,
+  card,
+  stream,
+  path,
+  ask,
+  inline = false,
+  navigation,
+  children,
+}) {
   const { prefs } = React.useContext(Fan);
   const [lang, language] = useState(prefs.lang),
     [voice, speak] = useState(false),
@@ -288,6 +298,23 @@ export function Ground({ m, i, card, stream, path, ask }) {
           .slice(0, 2)
       : [];
   const peak = overs.slice().sort((a, b) => b.runs - a.runs)[0];
+  const team = m.teams.find((t) => t.name === i.team);
+  const rival = m.teams.find((t) => t.name !== i.team);
+  const per = i.perOver || 6;
+  const remaining =
+    i.limit > 0 && b.legal != null ? Math.max(0, i.limit - b.legal) : null;
+  const needed = Math.max(0, (i.target || 0) - b.score);
+  const rate = b.legal ? ((b.score * per) / b.legal).toFixed(2) : "–";
+  const live = card.innings.at(-1);
+  function jump(id) {
+    run(false);
+    seek(null);
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(id);
+      panel?.scrollIntoView({ block: "start" });
+      panel?.focus({ preventScroll: true });
+    });
+  }
   useEffect(() => {
     if (!play) return;
     if (n >= rows.length - 1) {
@@ -375,20 +402,65 @@ export function Ground({ m, i, card, stream, path, ask }) {
     return () => clearTimeout(timer);
   }, [b.score, b.wickets, b.over, n]);
   return (
-    <div className="demo ground">
-      <MatchDay game={m} text={m.series + " · " + line} onAsk={ask} />
-      <div className={"pitch " + (motion ? "motion" : "")}>
+    <div className={"demo ground" + (inline ? " realArena" : "")}>
+      <MatchDay
+        game={m}
+        text={m.series + " · " + line}
+        onAsk={inline ? () => jump("real-ask") : ask}
+        extra={
+          inline ? (
+            <button onClick={() => jump("real-picks")}>Predict</button>
+          ) : null
+        }
+      />
+      {inline && (
+        <div className="mini">
+          <i />
+          {card.finished ? "Final" : stream.status} ·{" "}
+          {live.short ||
+            m.teams.find((t) => t.name === live.team)?.short ||
+            live.team}{" "}
+          {live.runs}/{live.wickets} ({live.overs})
+          <em>
+            RR{" "}
+            {live.balls
+              ? ((live.runs * (live.perOver || 6)) / live.balls).toFixed(2)
+              : "–"}
+          </em>
+        </div>
+      )}
+      <div
+        className={
+          "pitch " +
+          (inline && i.target ? "gold " : "") +
+          (motion ? "motion" : "")
+        }
+      >
         <div className="between">
-          <div className="badgeLine">
-            <Photo
-              name={i.team}
-              path={m.teams.find((t) => t.name === i.team)?.logo}
-            />
-            <div className="eyebrow">
-              {at != null ? "REPLAY" : card.finished ? "FINAL" : "LATEST"}　/　
-              {i.team}
+          {inline ? (
+            <div>
+              <div className="eyebrow">
+                {m.format}　/　{at != null ? "REPLAY" : "INNINGS " + i.number}
+              </div>
+              <h1 className="matchNames" id="matchTitle">
+                <Photo name={m.teams[0].name} path={m.teams[0].logo} />
+                {m.teams.map((t) => t.name).join(" vs ")}
+                <Photo name={m.teams[1].name} path={m.teams[1].logo} />
+              </h1>
             </div>
-          </div>
+          ) : (
+            <div className="badgeLine">
+              <Photo
+                name={i.team}
+                path={m.teams.find((t) => t.name === i.team)?.logo}
+              />
+              <div className="eyebrow">
+                {at != null ? "REPLAY" : card.finished ? "FINAL" : "LATEST"}
+                　/　
+                {i.team}
+              </div>
+            </div>
+          )}
           <button
             aria-label="Download score image"
             onClick={() => saveCard(m, i, b)}
@@ -396,13 +468,102 @@ export function Ground({ m, i, card, stream, path, ask }) {
             <Download />
           </button>
         </div>
-        <h2 key={n}>
-          {b.score}/{b.wickets} <small>({b.over} ov)</small>
-        </h2>
-        {b.legal > 0 && (
-          <small>
-            Run rate {((b.score * (i.perOver || 6)) / b.legal).toFixed(2)}
-          </small>
+        {inline ? (
+          <>
+            <div className="between">
+              <h2 aria-live="polite" key={"total" + n}>
+                {team?.short || i.short || i.team} {b.score}/{b.wickets}{" "}
+                <small>({b.over} ov)</small>
+              </h2>
+              <b>
+                {rival?.short || rival?.name} {rival?.score || "Yet to bat"}
+              </b>
+            </div>
+            <div
+              className={
+                remaining != null && remaining <= per && i.target
+                  ? "pressure"
+                  : "chase"
+              }
+            >
+              {card.finished && at == null
+                ? m.status
+                : i.target
+                  ? needed === 0
+                    ? "Target reached"
+                    : needed +
+                      " needed" +
+                      (remaining != null ? " from " + remaining + " balls" : "")
+                  : i.number === 1
+                    ? "Setting the target"
+                    : m.status}
+            </div>
+            <p>
+              Run rate {rate}
+              {i.target > 0 ? " · Target " + i.target : ""}
+              {remaining > 0 && needed > 0
+                ? " · Required " + ((needed * per) / remaining).toFixed(2)
+                : ""}
+              {b.legal != null ? " · Legal balls " + b.legal : ""}
+            </p>
+            {chance != null ? (
+              <>
+                <div className="between">
+                  <strong>
+                    {team?.short || i.team} {chance}%
+                  </strong>
+                  <small>WIN ESTIMATE</small>
+                  <b>
+                    {rival?.short || rival?.name} {100 - chance}%
+                  </b>
+                </div>
+                <div className="meter">
+                  <div style={{ width: chance + "%" }} />
+                </div>
+              </>
+            ) : remaining != null && i.limit > 0 ? (
+              <>
+                <div className="between">
+                  <strong>{remaining} balls left</strong>
+                  <small>INNINGS PROGRESS</small>
+                </div>
+                <div className="meter">
+                  <div
+                    style={{ width: 100 * (1 - remaining / i.limit) + "%" }}
+                  />
+                </div>
+              </>
+            ) : null}
+            {deliveries.length > 0 && (
+              <div className="between">
+                <div className="dots">
+                  {rows.slice(Math.max(0, n - 5), n + 1).map((x) => (
+                    <b key={x.id} data-run={x.wicket ? "W" : x.runs}>
+                      {x.wicket
+                        ? "W"
+                        : x.extra === "wide"
+                          ? "Wd"
+                          : x.extra === "no ball"
+                            ? "Nb"
+                            : x.runs}
+                    </b>
+                  ))}
+                </div>
+                <small>LAST SIX</small>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <h2 key={n}>
+              {b.score}/{b.wickets} <small>({b.over} ov)</small>
+            </h2>
+            {b.legal > 0 && (
+              <small>
+                Run rate {((b.score * (i.perOver || 6)) / b.legal).toFixed(2)}
+              </small>
+            )}
+          </>
         )}
         {pair.length > 0 && (
           <div
@@ -424,14 +585,20 @@ export function Ground({ m, i, card, stream, path, ask }) {
             ))}
           </div>
         )}
-        <p lang={lang}>{line}</p>
+        {!inline && <p lang={lang}>{line}</p>}
         {b.batter && (
-          <p>
-            {b.bowler} → {b.batter} · {b.wicket ? "Wicket" : b.runs + " runs"}{" "}
+          <p className="ticker">
+            {b.bowler} → {b.batter} ·{" "}
+            {b.wicket ? "Wicket" : b.runs === 1 ? "1 run" : b.runs + " runs"}{" "}
             {b.extra}
           </p>
         )}
-        {chance != null && (
+        {inline && !b.batter && (
+          <p className="ticker" lang={lang}>
+            {line}
+          </p>
+        )}
+        {!inline && chance != null && (
           <>
             <div className="between">
               <strong>Chase estimate {chance}%</strong>
@@ -485,7 +652,7 @@ export function Ground({ m, i, card, stream, path, ask }) {
               </div>
             </div>
           )}
-        {deliveries.length > 0 && (
+        {!inline && deliveries.length > 0 && (
           <div className="dots">
             {deliveries.slice(Math.max(0, n - 5), n + 1).map((x) => (
               <b key={x.id} data-run={x.wicket ? "W" : x.runs}>
@@ -494,6 +661,17 @@ export function Ground({ m, i, card, stream, path, ask }) {
             ))}
           </div>
         )}
+        {inline &&
+          at == null &&
+          !card.finished &&
+          i === live &&
+          b.legal != null && (
+            <div className="pickClock">
+              {b.legal % per === 0
+                ? "Over complete"
+                : per - (b.legal % per) + " legal balls to over end"}
+            </div>
+          )}
         <Moment key={"effect" + n} label={flash} ball={b} fast={at != null} />
       </div>
       <div className="controls">
@@ -511,6 +689,17 @@ export function Ground({ m, i, card, stream, path, ask }) {
             </option>
           ))}
         </select>
+        {inline && (
+          <button
+            onClick={() => {
+              run(false);
+              seek(at == null ? Math.max(0, rows.length - 7) : null);
+            }}
+            disabled={rows.length < 2}
+          >
+            {at == null ? "Replay" : "Return live"}
+          </button>
+        )}
         <button
           disabled={!window.speechSynthesis}
           aria-pressed={voice}
@@ -544,6 +733,8 @@ export function Ground({ m, i, card, stream, path, ask }) {
         )}
       </div>
       {message && <p role="status">{message}</p>}
+      {navigation}
+      {children && <div hidden={at != null}>{children}</div>}
       {rows.length > 1 ? (
         <>
           <h3>
@@ -566,6 +757,17 @@ export function Ground({ m, i, card, stream, path, ask }) {
             }}
           />
           <div className="controls">
+            {inline && (
+              <button
+                disabled={n === 0}
+                onClick={() => {
+                  run(false);
+                  seek(n - 1);
+                }}
+              >
+                Previous
+              </button>
+            )}
             <button
               onClick={() => {
                 if (n >= rows.length - 1) seek(0);
@@ -574,6 +776,17 @@ export function Ground({ m, i, card, stream, path, ask }) {
             >
               {play ? "Pause" : "Play"}
             </button>
+            {inline && (
+              <button
+                disabled={n >= rows.length - 1}
+                onClick={() => {
+                  run(false);
+                  seek(n + 1);
+                }}
+              >
+                Next
+              </button>
+            )}
             <button
               onClick={() => {
                 run(false);
